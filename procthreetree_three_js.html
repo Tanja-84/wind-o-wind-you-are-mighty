@@ -1,0 +1,2601 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProcThreeTree — Лаборатория штормового ветра (Three.js)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: #e2e8f0;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #viewport canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 9999px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(51, 65, 85, 0.9);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #7dd3fc;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+    .compass-dial {
+      touch-action: none;
+      user-select: none;
+    }
+    .drop-active {
+      outline: 3px dashed #38bdf8;
+      outline-offset: -10px;
+      background: rgba(14, 165, 233, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Drop overlay -->
+  <div id="dropOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm pointer-events-none">
+    <div class="rounded-2xl border-2 border-dashed border-sky-400 bg-slate-900/90 px-8 py-6 text-center shadow-2xl">
+      <div class="text-lg font-semibold text-sky-300">Отпустите файл .glb / .gltf</div>
+      <div class="mt-1 text-sm text-slate-300">Модель из ProcThreeTree автоматически получит физику штормового ветра</div>
+    </div>
+  </div>
+
+  <!-- Top-left HUD -->
+  <div class="fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-5rem)] sm:max-w-xs pointer-events-none">
+    <div class="pointer-events-auto rounded-xl border border-slate-700/70 bg-slate-900/80 backdrop-blur-md px-3.5 py-2.5 shadow-xl">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-sky-400">Storm Wind Lab</div>
+          <div id="hudModelName" class="text-sm font-semibold text-white truncate max-w-[180px]">Берёза (процедурная)</div>
+        </div>
+        <span id="hudBeaufort" class="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300 whitespace-nowrap">Шторм</span>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
+        <div class="rounded-lg bg-slate-800/70 px-2 py-1">
+          <div class="text-[10px] text-slate-400">Скорость</div>
+          <div id="hudSpeed" class="font-semibold text-slate-100">24.2 м/с</div>
+        </div>
+        <div class="rounded-lg bg-slate-800/70 px-2 py-1">
+          <div class="text-[10px] text-slate-400">Азимут</div>
+          <div id="hudDir" class="font-semibold text-slate-100">45° СВ</div>
+        </div>
+        <div class="rounded-lg bg-slate-800/70 px-2 py-1">
+          <div class="text-[10px] text-slate-400">Режим</div>
+          <div id="hudMode" class="font-semibold text-sky-300">Шейдер</div>
+        </div>
+      </div>
+      <div class="mt-2">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+          <span>Текущий порыв</span>
+          <span id="hudGustPct" class="text-sky-300 font-medium">62%</span>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div id="hudGustBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500 transition-all duration-75" style="width: 62%"></div>
+        </div>
+      </div>
+      <div id="hudStats" class="mt-1.5 text-[10px] text-slate-400">Вращение: ЛКМ · Зум: колесо · Сдвиг: ПКМ</div>
+    </div>
+
+    <!-- Quick toast -->
+    <div id="toast" class="hidden pointer-events-auto rounded-lg border border-sky-500/40 bg-slate-900/90 px-3 py-2 text-xs text-sky-200 shadow-lg"></div>
+  </div>
+
+  <!-- Mobile / Panel toggle button -->
+  <button id="togglePanelBtn" type="button" class="fixed top-3 right-3 z-30 flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/85 backdrop-blur-md px-3 py-2 text-xs font-semibold text-slate-100 shadow-lg hover:bg-slate-800 transition">
+    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+    <span id="togglePanelLabel">Скрыть панель</span>
+  </button>
+
+  <!-- Right Control Sidebar -->
+  <aside id="controlPanel" class="fixed top-14 right-3 bottom-3 z-20 w-[calc(100vw-1.5rem)] sm:w-80 md:w-[340px] flex flex-col rounded-2xl border border-slate-700/70 bg-slate-900/85 backdrop-blur-md shadow-2xl overflow-hidden transition-transform duration-200">
+    <!-- Tabs -->
+    <div class="grid grid-cols-3 border-b border-slate-700/70 bg-slate-950/50 text-xs font-semibold">
+      <button type="button" data-tab="wind" class="tab-btn py-2.5 text-sky-300 border-b-2 border-sky-400 bg-slate-800/40 transition">Ветер</button>
+      <button type="button" data-tab="physics" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">Ветки и листья</button>
+      <button type="button" data-tab="model" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">Модель / GLB</button>
+    </div>
+
+    <div class="panel-scroll flex-1 overflow-y-auto p-3.5 space-y-4">
+      <!-- TAB 1: WIND -->
+      <div id="tab-wind" class="tab-pane space-y-4">
+        <!-- Presets -->
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Пресеты погоды</div>
+          <div class="grid grid-cols-3 gap-1.5" id="presetGrid">
+            <button type="button" data-preset="calm" class="preset-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400 transition">Штиль</button>
+            <button type="button" data-preset="breeze" class="preset-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400 transition">Бриз</button>
+            <button type="button" data-preset="gusty" class="preset-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400 transition">Порывы</button>
+            <button type="button" data-preset="storm" class="preset-btn rounded-lg border border-sky-400 bg-sky-500/20 px-2 py-1.5 text-xs font-semibold text-sky-200 transition">Шторм</button>
+            <button type="button" data-preset="hurricane" class="preset-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs font-medium text-slate-200 hover:border-rose-400 transition">Ураган</button>
+            <button type="button" data-preset="vortex" class="preset-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs font-medium text-slate-200 hover:border-violet-400 transition">Вихрь</button>
+          </div>
+        </div>
+
+        <!-- Direction Compass + Auto Shift -->
+        <div class="rounded-xl border border-slate-700/60 bg-slate-800/40 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-200">Направление ветра</span>
+            <span id="valDirection" class="text-xs font-mono text-sky-300">45°</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <div id="compassDial" class="compass-dial relative w-20 h-20 shrink-0 rounded-full border border-slate-600 bg-slate-900/90 flex items-center justify-center cursor-pointer shadow-inner">
+              <span class="absolute top-1 text-[9px] font-bold text-slate-400">С</span>
+              <span class="absolute bottom-1 text-[9px] font-bold text-slate-400">Ю</span>
+              <span class="absolute left-1.5 text-[9px] font-bold text-slate-400">З</span>
+              <span class="absolute right-1.5 text-[9px] font-bold text-slate-400">В</span>
+              <div id="compassNeedle" class="w-14 h-14 flex items-center justify-center pointer-events-none" style="transform: rotate(45deg);">
+                <svg class="w-12 h-12" viewBox="0 0 48 48">
+                  <line x1="8" y1="24" x2="36" y2="24" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+                  <polygon points="42,24 32,18 34,24 32,30" fill="#38bdf8"/>
+                  <circle cx="24" cy="24" r="3" fill="#e2e8f0"/>
+                </svg>
+              </div>
+            </div>
+            <div class="flex-1 space-y-2">
+              <input id="slDirection" type="range" min="0" max="360" step="1" value="45" />
+              <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input id="chkAutoShift" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0" />
+                <span>Автосмена направления</span>
+              </label>
+              <div id="autoShiftControls" class="space-y-1.5 opacity-50 pointer-events-none transition">
+                <div class="flex justify-between text-[11px] text-slate-400">
+                  <span>Скорость разворота</span>
+                  <span id="valShiftSpeed" class="font-mono text-slate-200">0.35</span>
+                </div>
+                <input id="slShiftSpeed" type="range" min="0.05" max="2.0" step="0.05" value="0.35" />
+                <div class="flex justify-between text-[11px] text-slate-400">
+                  <span>Размах (°)</span>
+                  <span id="valShiftRange" class="font-mono text-slate-200">120°</span>
+                </div>
+                <input id="slShiftRange" type="range" min="15" max="360" step="5" value="120" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Wind Strength & Gusts -->
+        <div class="space-y-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Сила, порывы и турбулентность</div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Общая сила ветра</span>
+              <span id="valStrength" class="font-mono text-sky-300">2.60</span>
+            </div>
+            <input id="slStrength" type="range" min="0" max="5.0" step="0.05" value="2.6" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Скорость потока</span>
+              <span id="valSpeed" class="font-mono text-sky-300">2.20</span>
+            </div>
+            <input id="slSpeed" type="range" min="0.1" max="5.0" step="0.05" value="2.2" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Постоянный наклон (Steady Lean)</span>
+              <span id="valSteadyLean" class="font-mono text-sky-300">0.55</span>
+            </div>
+            <input id="slSteadyLean" type="range" min="0" max="1.6" step="0.05" value="0.55" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Сила порывов (Gusts)</span>
+              <span id="valGustStrength" class="font-mono text-sky-300">1.45</span>
+            </div>
+            <input id="slGustStrength" type="range" min="0" max="3.0" step="0.05" value="1.45" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Частота порывов</span>
+              <span id="valGustFreq" class="font-mono text-sky-300">0.85</span>
+            </div>
+            <input id="slGustFreq" type="range" min="0.1" max="3.0" step="0.05" value="0.85" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Резкость порывов (удары ветра)</span>
+              <span id="valGustSharp" class="font-mono text-sky-300">2.4</span>
+            </div>
+            <input id="slGustSharp" type="range" min="1.0" max="5.0" step="0.1" value="2.4" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Турбулентность / вихревой шум</span>
+              <span id="valTurbulence" class="font-mono text-sky-300">1.20</span>
+            </div>
+            <input id="slTurbulence" type="range" min="0" max="3.0" step="0.05" value="1.2" />
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PHYSICS (TRUNK, BRANCHES, LEAVES) -->
+      <div id="tab-physics" class="tab-pane hidden space-y-4">
+        <div class="space-y-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ствол и изгиб</div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Гибкость ствола (Trunk Bend)</span>
+              <span id="valTrunkBend" class="font-mono text-sky-300">1.15</span>
+            </div>
+            <input id="slTrunkBend" type="range" min="0" max="2.5" step="0.05" value="1.15" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Прогиб по дуге (Y-компенсация)</span>
+              <span id="valArcComp" class="font-mono text-sky-300">1.00</span>
+            </div>
+            <input id="slArcComp" type="range" min="0" max="1.8" step="0.05" value="1.0" />
+            <div class="text-[10px] text-slate-400 mt-0.5">Сохраняет длину ствола при сильном наклоне, убирая «растяжение»</div>
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-2 border-t border-slate-700/60">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ветки в разные стороны</div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Хлестание веток (Branch Whip)</span>
+              <span id="valBranchWhip" class="font-mono text-sky-300">1.55</span>
+            </div>
+            <input id="slBranchWhip" type="range" min="0" max="3.5" step="0.05" value="1.55" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Поперечный разброс (Cross-Sway)</span>
+              <span id="valBranchChaos" class="font-mono text-sky-300">1.25</span>
+            </div>
+            <input id="slBranchChaos" type="range" min="0" max="3.0" step="0.05" value="1.25" />
+            <div class="text-[10px] text-slate-400 mt-0.5">Раскачивает ветви перпендикулярно ветру вразнобой</div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Частота колебаний веток</span>
+              <span id="valBranchFreq" class="font-mono text-sky-300">2.10</span>
+            </div>
+            <input id="slBranchFreq" type="range" min="0.4" max="5.0" step="0.1" value="2.1" />
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-2 border-t border-slate-700/60">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Листва</div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Трепет листьев (Leaf Flutter)</span>
+              <span id="valLeafFlutter" class="font-mono text-sky-300">1.65</span>
+            </div>
+            <input id="slLeafFlutter" type="range" min="0" max="3.5" step="0.05" value="1.65" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Частота трепета (Гц)</span>
+              <span id="valFlutterHz" class="font-mono text-sky-300">8.5</span>
+            </div>
+            <input id="slFlutterHz" type="range" min="1.0" max="18.0" step="0.5" value="8.5" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Вытягивание по ветру (Leaf Drag)</span>
+              <span id="valLeafDrag" class="font-mono text-sky-300">1.10</span>
+            </div>
+            <input id="slLeafDrag" type="range" min="0" max="2.5" step="0.05" value="1.1" />
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-700/60">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Визуализация</div>
+          <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer py-0.5">
+            <span>Линии ветра в воздухе</span>
+            <input id="chkWindParticles" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer py-0.5">
+            <span>3D-стрелка направления на земле</span>
+            <input id="chkWindArrow" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer py-0.5">
+            <span>Карта весов ветра (Debug)</span>
+            <input id="chkDebugWeights" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0" />
+          </label>
+        </div>
+      </div>
+
+      <!-- TAB 3: MODEL / GLB UPLOAD -->
+      <div id="tab-model" class="tab-pane hidden space-y-4">
+        <!-- Built-in trees -->
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Встроенные модели (тест сразу)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnTreeBirch" class="tree-src-btn rounded-xl border border-sky-400 bg-sky-500/20 px-3 py-2 text-xs font-semibold text-sky-200 text-left transition">
+              <div>Берёза</div>
+              <div class="text-[10px] font-normal text-sky-300/80">Гибкие ветви</div>
+            </button>
+            <button type="button" id="btnTreeOak" class="tree-src-btn rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-semibold text-slate-200 text-left hover:border-sky-400 transition">
+              <div>Дуб</div>
+              <div class="text-[10px] font-normal text-slate-400">Мощная крона</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- GLB Upload -->
+        <div class="rounded-xl border border-dashed border-sky-500/60 bg-sky-950/20 p-3.5 text-center space-y-2">
+          <div class="text-xs font-semibold text-sky-200">Загрузить дерево из ProcThreeTree</div>
+          <div class="text-[11px] text-slate-300">Перетащите <span class="font-mono text-sky-300">.glb</span> или <span class="font-mono text-sky-300">.gltf</span> сюда либо выберите файл</div>
+          <input id="glbFileInput" type="file" accept=".glb,.gltf" class="hidden" />
+          <button type="button" id="btnUploadGlb" class="w-full rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs py-2 px-3 transition shadow">
+            Выбрать .glb / .gltf файл
+          </button>
+          <div id="uploadStatus" class="text-[11px] text-slate-400">Поддерживаются обычные GLB и Skeletal Mesh GLB</div>
+        </div>
+
+        <!-- Export guide from ProcThreeTree -->
+        <div class="rounded-xl border border-slate-700/70 bg-slate-800/40 p-3 space-y-2 text-[11px] text-slate-300 leading-relaxed">
+          <div class="font-semibold text-slate-100 text-xs">Как правильно скачать модель в ProcThreeTree:</div>
+          <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+            <li>Откройте дерево (например, <span class="text-sky-300 font-medium">Silver Birch</span> или <span class="text-sky-300 font-medium">Paper Birch</span>).</li>
+            <li>В <span class="font-medium text-white">LODs</span> выберите <span class="font-mono text-sky-300">Game</span> (или <span class="font-mono text-sky-300">Mobile</span> для лёгкого веса).</li>
+            <li>Нажмите <span class="font-medium text-white">Export → 3D model</span> и сохраните <span class="font-mono text-sky-300">.glb</span>.</li>
+            <li><span class="text-amber-300 font-medium">Совет:</span> если включить галочку <span class="font-mono text-amber-200">Skeletal mesh</span>, экспорт добавит кости для ствола и веток — это приложение автоматически подхватит кости и будет гнуть каждую ветку отдельно! Обычный <span class="font-mono text-sky-300">.glb</span> тоже работает через наш шейдер.</li>
+          </ol>
+        </div>
+
+        <!-- Export for Three.js Engine -->
+        <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3 space-y-2.5">
+          <div>
+            <div class="text-xs font-semibold text-emerald-300">Экспорт в свой проект (Three.js)</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Заберите модель с запечёнными весами ветра и пресетом + готовый JS-модуль шейдера для расстановки деревьев в вашей локации.</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnExportGlb" class="rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs py-2 px-2.5 transition shadow">Скачать .glb</button>
+            <button type="button" id="btnExportRuntimeJs" class="rounded-lg border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-semibold text-xs py-2 px-2.5 transition">Скачать шейдер .js</button>
+          </div>
+          <button type="button" id="btnShowConfig" class="w-full rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-sky-300 transition">Экспорт настроек</button>
+        </div>
+
+        <!-- Scene Actions -->
+        <div class="grid grid-cols-1 gap-2">
+          <button type="button" id="btnResetCamera" class="rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition">Сброс камеры</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Play/Pause -->
+    <div class="border-t border-slate-700/70 bg-slate-950/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
+      <button type="button" id="btnPause" class="flex-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/70 py-1.5 text-xs font-semibold text-slate-100 transition">Пауза</button>
+      <button type="button" id="btnBurst" class="flex-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 py-1.5 text-xs font-semibold text-amber-200 transition">Резкий порыв!</button>
+    </div>
+  </aside>
+
+  <!-- Config & Three.js Export Modal -->
+  <div id="configModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-sm font-semibold text-white">Экспорт дерева и шейдера для Three.js</div>
+          <div class="text-[11px] text-slate-400">Пресет ветра запекается внутрь .glb (userData.stormWind), а модуль .js запускает шейдер в вашей сцене</div>
+        </div>
+        <button type="button" id="btnCloseModal" class="text-slate-400 hover:text-white text-lg leading-none px-1">&times;</button>
+      </div>
+      <div class="flex gap-1.5 border-b border-slate-700/70 pb-2 text-xs font-semibold">
+        <button type="button" data-export-tab="usage" class="export-tab-btn rounded-lg bg-sky-500/20 border border-sky-400 px-3 py-1.5 text-sky-200 transition">1. Подключение</button>
+        <button type="button" data-export-tab="runtime" class="export-tab-btn rounded-lg bg-slate-800/70 border border-slate-700 px-3 py-1.5 text-slate-300 hover:text-white transition">2. Шейдер (storm-wind-runtime.js)</button>
+        <button type="button" data-export-tab="json" class="export-tab-btn rounded-lg bg-slate-800/70 border border-slate-700 px-3 py-1.5 text-slate-300 hover:text-white transition">3. Пресет (JSON)</button>
+      </div>
+      <textarea id="configTextarea" readonly class="w-full h-72 rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-sky-300 focus:outline-none"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="btnModalDownloadGlb" class="rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-3 py-2 transition">Скачать .glb</button>
+          <button type="button" id="btnModalDownloadCurrent" class="rounded-lg border border-sky-400/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 font-semibold text-xs px-3 py-2 transition">Скачать файл</button>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" id="btnCopyConfig" class="rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs px-4 py-2 transition">Скопировать</button>
+          <button type="button" id="btnCloseModal2" class="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-4 py-2 transition">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // =========================================================================
+    // STATE & PRESETS
+    // =========================================================================
+    const PRESETS = {
+      calm: {
+        label: 'Штиль',
+        strength: 0.2, speed: 0.7, steadyLean: 0.05,
+        gustStrength: 0.15, gustFreq: 0.4, gustSharp: 1.5, turbulence: 0.15,
+        trunkBend: 0.4, arcComp: 1.0, branchWhip: 0.25, branchChaos: 0.2, branchFreq: 1.2,
+        leafFlutter: 0.35, flutterHz: 4.5, leafDrag: 0.2, autoShift: false
+      },
+      breeze: {
+        label: 'Бриз',
+        strength: 1.0, speed: 1.3, steadyLean: 0.2,
+        gustStrength: 0.55, gustFreq: 0.6, gustSharp: 1.8, turbulence: 0.45,
+        trunkBend: 0.8, arcComp: 1.0, branchWhip: 0.75, branchChaos: 0.55, branchFreq: 1.6,
+        leafFlutter: 0.9, flutterHz: 6.5, leafDrag: 0.55, autoShift: false
+      },
+      gusty: {
+        label: 'Порывы',
+        strength: 1.85, speed: 1.85, steadyLean: 0.35,
+        gustStrength: 1.4, gustFreq: 0.9, gustSharp: 3.0, turbulence: 0.95,
+        trunkBend: 1.05, arcComp: 1.0, branchWhip: 1.35, branchChaos: 1.05, branchFreq: 2.0,
+        leafFlutter: 1.4, flutterHz: 8.0, leafDrag: 0.9, autoShift: false
+      },
+      storm: {
+        label: 'Шторм',
+        strength: 2.6, speed: 2.2, steadyLean: 0.55,
+        gustStrength: 1.45, gustFreq: 0.85, gustSharp: 2.4, turbulence: 1.2,
+        trunkBend: 1.15, arcComp: 1.0, branchWhip: 1.55, branchChaos: 1.25, branchFreq: 2.1,
+        leafFlutter: 1.65, flutterHz: 8.5, leafDrag: 1.1, autoShift: false
+      },
+      hurricane: {
+        label: 'Ураган',
+        strength: 4.2, speed: 3.4, steadyLean: 1.15,
+        gustStrength: 2.4, gustFreq: 1.35, gustSharp: 3.2, turbulence: 2.2,
+        trunkBend: 1.65, arcComp: 1.15, branchWhip: 2.6, branchChaos: 2.1, branchFreq: 3.1,
+        leafFlutter: 2.7, flutterHz: 13.5, leafDrag: 2.0, autoShift: false
+      },
+      vortex: {
+        label: 'Вихрь',
+        strength: 3.2, speed: 2.8, steadyLean: 0.45,
+        gustStrength: 1.9, gustFreq: 1.2, gustSharp: 2.5, turbulence: 2.4,
+        trunkBend: 1.35, arcComp: 1.05, branchWhip: 2.35, branchChaos: 2.5, branchFreq: 2.7,
+        leafFlutter: 2.3, flutterHz: 12.0, leafDrag: 1.45, autoShift: true, shiftSpeed: 0.9, shiftRange: 360
+      }
+    };
+
+    const state = {
+      direction: 45,
+      baseDirection: 45,
+      autoShift: false,
+      shiftSpeed: 0.35,
+      shiftRange: 120,
+      strength: 2.6,
+      speed: 2.2,
+      steadyLean: 0.55,
+      gustStrength: 1.45,
+      gustFreq: 0.85,
+      gustSharp: 2.4,
+      turbulence: 1.2,
+      trunkBend: 1.15,
+      arcComp: 1.0,
+      branchWhip: 1.55,
+      branchChaos: 1.25,
+      branchFreq: 2.1,
+      leafFlutter: 1.65,
+      flutterHz: 8.5,
+      leafDrag: 1.1,
+      showParticles: true,
+      showArrow: true,
+      debugWeights: false,
+      paused: false,
+      manualBurst: 0,
+      currentTreeType: 'birch',
+      isSkinnedModel: false
+    };
+
+    // Shared shader uniforms
+    const windUniforms = {
+      uTime: { value: 0 },
+      uWindDir: { value: new THREE.Vector2(Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)) },
+      uStrength: { value: state.strength },
+      uSpeed: { value: state.speed },
+      uSteadyLean: { value: state.steadyLean },
+      uGustStrength: { value: state.gustStrength },
+      uGustFreq: { value: state.gustFreq },
+      uGustSharp: { value: state.gustSharp },
+      uTurbulence: { value: state.turbulence },
+      uTrunkBend: { value: state.trunkBend },
+      uArcComp: { value: state.arcComp },
+      uBranchWhip: { value: state.branchWhip },
+      uBranchChaos: { value: state.branchChaos },
+      uBranchFreq: { value: state.branchFreq },
+      uLeafFlutter: { value: state.leafFlutter },
+      uFlutterHz: { value: state.flutterHz },
+      uLeafDrag: { value: state.leafDrag },
+      uTreeHeight: { value: 9.5 },
+      uManualBurst: { value: 0 },
+      uDebugMode: { value: 0 }
+    };
+
+    // =========================================================================
+    // THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x131d31);
+    scene.fog = new THREE.FogExp2(0x131d31, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(11.5, 6.2, 13.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    // Built-in damped Orbit / Pan / Zoom camera controller (zero external dependency)
+    function createOrbitController(cam, domEl) {
+      const target = new THREE.Vector3(0, 4.4, 0);
+      const spherical = new THREE.Spherical();
+      const targetSpherical = new THREE.Spherical();
+      const offset = new THREE.Vector3();
+      const panOffset = new THREE.Vector3();
+
+      function syncFromCamera() {
+        offset.copy(cam.position).sub(target);
+        spherical.setFromVector3(offset);
+        targetSpherical.copy(spherical);
+      }
+      syncFromCamera();
+
+      let mode = 0; // 0 none, 1 rotate, 2 pan
+      let lastX = 0, lastY = 0;
+      let pinchDist = 0;
+
+      domEl.addEventListener('contextmenu', (e) => e.preventDefault());
+      domEl.addEventListener('pointerdown', (e) => {
+        if (e.button === 2 || e.shiftKey) mode = 2;
+        else if (e.button === 0) mode = 1;
+        lastX = e.clientX; lastY = e.clientY;
+        domEl.setPointerCapture(e.pointerId);
+      });
+      domEl.addEventListener('pointermove', (e) => {
+        if (!mode) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        if (mode === 1) {
+          targetSpherical.theta -= dx * 0.0065;
+          targetSpherical.phi = Math.max(0.08, Math.min(Math.PI * 0.49, targetSpherical.phi - dy * 0.0065));
+        } else if (mode === 2) {
+          const panScale = targetSpherical.radius * 0.0014;
+          const right = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 1);
+          panOffset.addScaledVector(right, -dx * panScale);
+          panOffset.addScaledVector(up, dy * panScale);
+        }
+      });
+      domEl.addEventListener('pointerup', () => { mode = 0; });
+      domEl.addEventListener('pointercancel', () => { mode = 0; });
+      domEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.09 : 0.92;
+        targetSpherical.radius = Math.max(2.5, Math.min(42, targetSpherical.radius * factor));
+      }, { passive: false });
+      domEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+      domEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (pinchDist > 0) {
+            targetSpherical.radius = Math.max(2.5, Math.min(42, targetSpherical.radius * (pinchDist / d)));
+          }
+          pinchDist = d;
+        }
+      }, { passive: true });
+
+      return {
+        target,
+        syncFromCamera,
+        update() {
+          target.add(panOffset);
+          panOffset.multiplyScalar(0.8);
+          spherical.theta += (targetSpherical.theta - spherical.theta) * 0.12;
+          spherical.phi += (targetSpherical.phi - spherical.phi) * 0.12;
+          spherical.radius += (targetSpherical.radius - spherical.radius) * 0.12;
+          offset.setFromSpherical(spherical);
+          cam.position.copy(target).add(offset);
+          cam.lookAt(target);
+        }
+      };
+    }
+    const controls = createOrbitController(camera, renderer.domElement);
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0x9ec5fe, 0x2a372c, 0.75);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 1.45);
+    sunLight.position.set(14, 22, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 55;
+    const d = 14;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0008;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.45);
+    rimLight.position.set(-12, 8, -10);
+    scene.add(rimLight);
+
+    // =========================================================================
+    // PROCEDURAL TEXTURES
+    // =========================================================================
+    function createGroundTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1f2c22';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 6000; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 1 + Math.random() * 3;
+        const g = 38 + Math.floor(Math.random() * 28);
+        ctx.fillStyle = `rgba(${g - 10}, ${g + 12}, ${g - 12}, 0.35)`;
+        ctx.fillRect(x, y, r, r);
+      }
+      // Subtle grid circles
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= 512; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, x); ctx.lineTo(512, x); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createBirchBarkTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      // Creamy white base
+      const grad = ctx.createLinearGradient(0, 0, 512, 0);
+      grad.addColorStop(0, '#e5e2d9');
+      grad.addColorStop(0.5, '#f4f2eb');
+      grad.addColorStop(1, '#e5e2d9');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle paper bark bands
+      for (let i = 0; i < 160; i++) {
+        const y = Math.random() * 512;
+        const h = 1 + Math.random() * 6;
+        ctx.fillStyle = `rgba(180, 174, 160, ${0.08 + Math.random() * 0.14})`;
+        ctx.fillRect(0, y, 512, h);
+      }
+      // Characteristic dark horizontal lenticels
+      for (let i = 0; i < 360; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const w = 12 + Math.random() * 58;
+        const h = 1.5 + Math.random() * 4.5;
+        ctx.fillStyle = `rgba(34, 32, 30, ${0.55 + Math.random() * 0.4})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w * 0.5, h * 0.5, (Math.random() - 0.5) * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Dark gnarled patches
+      for (let i = 0; i < 22; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const w = 24 + Math.random() * 46;
+        const h = 8 + Math.random() * 18;
+        ctx.fillStyle = 'rgba(28, 26, 24, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createOakBarkTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a3b2e';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 450; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const w = 3 + Math.random() * 10;
+        const h = 30 + Math.random() * 120;
+        const dark = Math.random() > 0.45;
+        ctx.fillStyle = dark ? 'rgba(32, 24, 18, 0.55)' : 'rgba(98, 82, 66, 0.35)';
+        ctx.fillRect(x, y, w, h);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createLeafClusterTexture(isBirch) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      // Draw a twig with 5-7 crisp leaves
+      ctx.strokeStyle = isBirch ? '#5c4d3c' : '#4a3d2b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(128, 248);
+      ctx.quadraticCurveTo(126, 130, 128, 26);
+      ctx.stroke();
+
+      const leaves = isBirch ? [
+        { x: 128, y: 42, a: 0, s: 1.0 },
+        { x: 90, y: 84, a: -0.65, s: 0.95 },
+        { x: 166, y: 88, a: 0.65, s: 0.95 },
+        { x: 82, y: 145, a: -0.85, s: 1.05 },
+        { x: 174, y: 148, a: 0.85, s: 1.05 },
+        { x: 96, y: 204, a: -0.95, s: 0.85 },
+        { x: 162, y: 206, a: 0.95, s: 0.85 }
+      ] : [
+        { x: 128, y: 50, a: 0, s: 1.2 },
+        { x: 84, y: 105, a: -0.7, s: 1.15 },
+        { x: 172, y: 105, a: 0.7, s: 1.15 },
+        { x: 88, y: 175, a: -0.9, s: 1.1 },
+        { x: 168, y: 175, a: 0.9, s: 1.1 }
+      ];
+
+      leaves.forEach((lf, idx) => {
+        ctx.save();
+        ctx.translate(lf.x, lf.y);
+        ctx.rotate(lf.a);
+        ctx.scale(lf.s, lf.s);
+        const g = ctx.createLinearGradient(0, -34, 0, 32);
+        if (isBirch) {
+          g.addColorStop(0, idx % 2 === 0 ? '#84cc16' : '#65a30d');
+          g.addColorStop(1, '#3f6212');
+        } else {
+          g.addColorStop(0, idx % 2 === 0 ? '#4d7c0f' : '#3f6212');
+          g.addColorStop(1, '#1e3a1e');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        if (isBirch) {
+          // Diamond-ovate birch leaf
+          ctx.moveTo(0, -34);
+          ctx.quadraticCurveTo(28, -4, 18, 22);
+          ctx.quadraticCurveTo(0, 32, 0, 28);
+          ctx.quadraticCurveTo(0, 32, -18, 22);
+          ctx.quadraticCurveTo(-28, -4, 0, -34);
+        } else {
+          // Broad oak-style lobed silhouette
+          ctx.moveTo(0, -36);
+          ctx.bezierCurveTo(22, -26, 30, -10, 20, 0);
+          ctx.bezierCurveTo(32, 10, 24, 26, 0, 32);
+          ctx.bezierCurveTo(-24, 26, -32, 10, -20, 0);
+          ctx.bezierCurveTo(-30, -10, -22, -26, 0, -36);
+        }
+        ctx.fill();
+        // Midrib vein
+        ctx.strokeStyle = 'rgba(220, 252, 231, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 26);
+        ctx.lineTo(0, -28);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    const birchBarkTex = createBirchBarkTexture();
+    const oakBarkTex = createOakBarkTexture();
+    const birchLeafTex = createLeafClusterTexture(true);
+    const oakLeafTex = createLeafClusterTexture(false);
+
+    // Ground & Compass Ring
+    const groundGeo = new THREE.CircleGeometry(45, 64);
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: createGroundTexture(),
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // 3D Wind Arrow & Ring on ground
+    const windIndicatorGroup = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(2.6, 2.72, 64);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.04;
+    windIndicatorGroup.add(ringMesh);
+
+    const arrowPivot = new THREE.Group();
+    arrowPivot.position.y = 0.08;
+    const shaftGeo = new THREE.BoxGeometry(3.2, 0.06, 0.16);
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+    const shaftMesh = new THREE.Mesh(shaftGeo, arrowMat);
+    shaftMesh.position.x = 0.2;
+    arrowPivot.add(shaftMesh);
+
+    const headGeo = new THREE.ConeGeometry(0.38, 0.95, 4);
+    const headMesh = new THREE.Mesh(headGeo, arrowMat);
+    headMesh.rotation.z = -Math.PI / 2;
+    headMesh.position.x = 2.1;
+    arrowPivot.add(headMesh);
+    windIndicatorGroup.add(arrowPivot);
+    scene.add(windIndicatorGroup);
+
+    // =========================================================================
+    // WIND PARTICLES (AIR STREAKS)
+    // =========================================================================
+    const PARTICLE_COUNT = 260;
+    const particlePositions = new Float32Array(PARTICLE_COUNT * 6); // 2 vertices per line segment
+    const particleMeta = [];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      particleMeta.push({
+        x: (Math.random() - 0.5) * 28,
+        y: 0.6 + Math.random() * 12,
+        z: (Math.random() - 0.5) * 28,
+        speedMul: 0.7 + Math.random() * 0.7,
+        len: 0.5 + Math.random() * 1.1
+      });
+    }
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    const particleMat = new THREE.LineBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.32
+    });
+    const windParticles = new THREE.LineSegments(particleGeo, particleMat);
+    scene.add(windParticles);
+
+    function updateWindParticles(dt, gustFactor) {
+      windParticles.visible = state.showParticles;
+      if (!state.showParticles) return;
+
+      const rad = (state.direction * Math.PI) / 180;
+      const dx = Math.cos(rad);
+      const dz = Math.sin(rad);
+      const speed = (1.5 + state.strength * 4.5 * (0.6 + gustFactor * 0.7)) * state.speed;
+      const pos = particleGeo.attributes.position.array;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const p = particleMeta[i];
+        const v = speed * p.speedMul;
+        p.x += dx * v * dt;
+        p.z += dz * v * dt;
+        p.y += Math.sin(windUniforms.uTime.value * 2.5 + i) * 0.35 * state.turbulence * dt;
+
+        if (p.x > 14) p.x -= 28;
+        if (p.x < -14) p.x += 28;
+        if (p.z > 14) p.z -= 28;
+        if (p.z < -14) p.z += 28;
+        if (p.y < 0.4) p.y = 11.5;
+        if (p.y > 12.5) p.y = 0.8;
+
+        const streakLen = p.len * (0.25 + Math.min(2.6, state.strength * 0.55));
+        const idx = i * 6;
+        pos[idx] = p.x;
+        pos[idx + 1] = p.y;
+        pos[idx + 2] = p.z;
+        pos[idx + 3] = p.x - dx * streakLen;
+        pos[idx + 4] = p.y;
+        pos[idx + 5] = p.z - dz * streakLen;
+      }
+      particleGeo.attributes.position.needsUpdate = true;
+      particleMat.opacity = Math.min(0.65, 0.1 + state.strength * 0.12);
+    }
+
+    // =========================================================================
+    // STORM WIND SHADER INJECTION (works for Procedural & Uploaded GLB)
+    // =========================================================================
+    const STORM_GLSL_HELPERS = `
+      attribute vec4 aWindTrunk;
+      attribute vec4 aWindLeaf;
+
+      uniform float uTime;
+      uniform vec2 uWindDir;
+      uniform float uStrength;
+      uniform float uSpeed;
+      uniform float uSteadyLean;
+      uniform float uGustStrength;
+      uniform float uGustFreq;
+      uniform float uGustSharp;
+      uniform float uTurbulence;
+      uniform float uTrunkBend;
+      uniform float uArcComp;
+      uniform float uBranchWhip;
+      uniform float uBranchChaos;
+      uniform float uBranchFreq;
+      uniform float uLeafFlutter;
+      uniform float uFlutterHz;
+      uniform float uLeafDrag;
+      uniform float uTreeHeight;
+      uniform float uManualBurst;
+      uniform float uDebugMode;
+
+      varying vec4 vDebugWind;
+
+      float tgHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      float tgNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(tgHash(i + vec2(0.0, 0.0)), tgHash(i + vec2(1.0, 0.0)), u.x),
+          mix(tgHash(i + vec2(0.0, 1.0)), tgHash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+    `;
+
+    function applyStormWindShader(material, isSkinnedOnlyLeaf) {
+      material.onBeforeCompile = function (shader) {
+        Object.keys(windUniforms).forEach((k) => {
+          shader.uniforms[k] = windUniforms[k];
+        });
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\n${STORM_GLSL_HELPERS}`)
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vDebugWind = aWindTrunk;
+            float t = uTime * uSpeed;
+            vec2 wDir = normalize(uWindDir + vec2(0.0001, 0.0));
+            vec2 wPerp = vec2(-wDir.y, wDir.x);
+
+            // Convert world wind direction into object local XZ space
+            vec2 colX = vec2(modelMatrix[0].x, modelMatrix[0].z);
+            vec2 colZ = vec2(modelMatrix[2].x, modelMatrix[2].z);
+            float det = colX.x * colZ.y - colX.y * colZ.x;
+            vec2 localWind = wDir;
+            if (abs(det) > 0.0001) {
+              localWind = normalize(vec2(
+                ( colZ.y * wDir.x - colZ.x * wDir.y) / det,
+                (-colX.y * wDir.x + colX.x * wDir.y) / det
+              ));
+            }
+            vec2 localPerp = vec2(-localWind.y, localWind.x);
+
+            vec4 wp = modelMatrix * vec4(transformed, 1.0);
+
+            // Rolling storm gust field across world XZ
+            vec2 gustUV = wp.xz * 0.14 - wDir * (t * uGustFreq * 0.85);
+            float n1 = tgNoise(gustUV);
+            float n2 = tgNoise(gustUV * 2.3 + vec2(5.2, 1.3) - wDir * (t * uGustFreq * 0.4));
+            float rawGust = clamp(n1 * 0.65 + n2 * 0.35, 0.0, 1.0);
+            float gustEnvelope = pow(rawGust, uGustSharp) * uGustStrength + uManualBurst;
+
+            // High-frequency 2D turbulence
+            float turbA = (tgNoise(wp.xz * 0.45 + vec2(t * 1.4, -t * 1.1)) - 0.5) * 2.0;
+            float turbB = (tgNoise(wp.xy * 0.55 + vec2(-t * 1.7, t * 1.3)) - 0.5) * 2.0;
+
+            float hNorm = clamp(aWindTrunk.x, 0.0, 1.0);
+            float rNorm = clamp(aWindTrunk.y, 0.0, 1.0);
+            float branchW = clamp(aWindTrunk.z, 0.0, 1.0);
+            float branchPhase = aWindTrunk.w * 6.2831853;
+
+            ${isSkinnedOnlyLeaf ? '' : `
+            // 1) Whole-trunk arc bend
+            float trunkProfile = hNorm * hNorm;
+            float effectiveForce = uStrength * (uSteadyLean + gustEnvelope + turbA * 0.22 * uTurbulence);
+            float bendMag = trunkProfile * uTrunkBend * effectiveForce * (uTreeHeight * 0.11);
+            vec2 dispXZ = localWind * bendMag;
+
+            // Lateral trunk sway from turbulence
+            dispXZ += localPerp * (trunkProfile * uStrength * uTurbulence * 0.14 * sin(t * 1.65 + turbB * 2.2));
+
+            // 2) Independent branch whipping (different phases & cross-wind thrashing!)
+            float brAmp = branchW * (0.35 + 0.65 * rNorm) * uStrength * uBranchWhip * 0.19;
+            float brWaveMain = sin(t * uBranchFreq * (1.1 + 0.45 * aWindTrunk.w) + branchPhase + wp.y * 0.4);
+            float brWaveHarm = sin(t * uBranchFreq * 2.15 + branchPhase * 1.7 + turbA * 2.0) * 0.45;
+            float brWaveCross = cos(t * uBranchFreq * 1.45 + branchPhase * 2.3 + turbB * 2.5);
+
+            dispXZ += localWind * (brAmp * (brWaveMain + brWaveHarm) * (0.65 + gustEnvelope * 0.7));
+            dispXZ += localPerp * (brAmp * uBranchChaos * brWaveCross * (0.55 + uTurbulence * 0.45));
+
+            // Arc-length preservation (Y drop as trunk/branches bend)
+            float horizSq = dot(dispXZ, dispXZ);
+            float yDrop = uArcComp * horizSq / (2.0 * max(1.5, uTreeHeight));
+            float branchBounceY = brAmp * 0.28 * sin(t * uBranchFreq * 1.85 + branchPhase * 1.3);
+
+            transformed.xz += dispXZ;
+            transformed.y -= yDrop - branchBounceY;
+            `}
+
+            // 3) Leaf flutter + downwind streamlining
+            if (aWindLeaf.x > 0.001) {
+              float lfTip = aWindLeaf.x;
+              float lfPhase = aWindLeaf.y * 6.2831853 + branchPhase;
+              float lfFlex = 0.5 + 0.5 * aWindLeaf.z;
+              float lfRate = uFlutterHz * (0.75 + 0.5 * aWindLeaf.z);
+              float lfOsc = sin(uTime * lfRate + lfPhase) + 0.4 * sin(uTime * lfRate * 1.83 + lfPhase * 2.1);
+              float lfMag = lfTip * lfFlex * uLeafFlutter * (0.15 + uStrength * 0.11) * (0.75 + gustEnvelope * 0.65);
+
+              transformed += normal * (lfOsc * lfMag * 0.22);
+              transformed.xz += localWind * (lfTip * uLeafDrag * uStrength * (0.04 + 0.05 * gustEnvelope));
+              transformed.y += cos(uTime * lfRate * 1.15 + lfPhase) * lfMag * 0.14;
+            }
+            `
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\nuniform float uDebugMode;\nvarying vec4 vDebugWind;`)
+          .replace(
+            '#include <dithering_fragment>',
+            `#include <dithering_fragment>
+            if (uDebugMode > 0.5) {
+              vec3 cTrunk = vec3(0.12, 0.35, 0.92);
+              vec3 cMid   = vec3(0.10, 0.80, 0.45);
+              vec3 cBr    = vec3(0.98, 0.78, 0.12);
+              vec3 cTip   = vec3(0.96, 0.24, 0.28);
+              float w = clamp(vDebugWind.z * 0.7 + vDebugWind.x * 0.3, 0.0, 1.0);
+              vec3 heat = w < 0.33 ? mix(cTrunk, cMid, w * 3.0)
+                        : w < 0.66 ? mix(cMid, cBr, (w - 0.33) * 3.0)
+                        : mix(cBr, cTip, (w - 0.66) * 3.0);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, heat, 0.78);
+            }`
+          );
+      };
+      material.customProgramCacheKey = () => (isSkinnedOnlyLeaf ? 'storm-leaf-only-v1' : 'storm-full-v1');
+      material.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // PROCEDURAL TREE BUILDER (BIRCH & OAK) WITH PER-BRANCH PHASE WEIGHTS
+    // =========================================================================
+    function mergeGeometries(geos) {
+      let totalVerts = 0;
+      let totalIndices = 0;
+      for (const g of geos) {
+        totalVerts += g.attributes.position.count;
+        totalIndices += g.index ? g.index.count : g.attributes.position.count;
+      }
+      const pos = new Float32Array(totalVerts * 3);
+      const norm = new Float32Array(totalVerts * 3);
+      const uv = new Float32Array(totalVerts * 2);
+      const wTrunk = new Float32Array(totalVerts * 4);
+      const wLeaf = new Float32Array(totalVerts * 4);
+      const indices = new Uint32Array(totalIndices);
+
+      let vOff = 0;
+      let iOff = 0;
+      for (const g of geos) {
+        const count = g.attributes.position.count;
+        pos.set(g.attributes.position.array, vOff * 3);
+        norm.set(g.attributes.normal.array, vOff * 3);
+        uv.set(g.attributes.uv.array, vOff * 2);
+        wTrunk.set(g.attributes.aWindTrunk.array, vOff * 4);
+        wLeaf.set(g.attributes.aWindLeaf.array, vOff * 4);
+
+        if (g.index) {
+          const idxArr = g.index.array;
+          for (let j = 0; j < idxArr.length; j++) {
+            indices[iOff + j] = idxArr[j] + vOff;
+          }
+          iOff += idxArr.length;
+        } else {
+          for (let j = 0; j < count; j++) {
+            indices[iOff + j] = vOff + j;
+          }
+          iOff += count;
+        }
+        vOff += count;
+        g.dispose();
+      }
+
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      out.setAttribute('aWindTrunk', new THREE.BufferAttribute(wTrunk, 4));
+      out.setAttribute('aWindLeaf', new THREE.BufferAttribute(wLeaf, 4));
+      out.setIndex(new THREE.BufferAttribute(indices, 1));
+      return out;
+    }
+
+    function createSeededRandom(seed) {
+      let s = seed >>> 0;
+      return function () {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+
+    function createBranchSegmentGeo(points, rStart, rEnd, radialSegs, treeH, maxR, branchWStart, branchWEnd, phase) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const tubularSegs = Math.max(4, points.length * 3);
+      const frames = curve.computeFrenetFrames(tubularSegs, false);
+
+      const verts = [];
+      const norms = [];
+      const uvs = [];
+      const wTrunk = [];
+      const wLeaf = [];
+      const idx = [];
+
+      const vPos = new THREE.Vector3();
+      const vNorm = new THREE.Vector3();
+
+      for (let i = 0; i <= tubularSegs; i++) {
+        const u = i / tubularSegs;
+        const P = curve.getPointAt(u);
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+        const r = rStart + (rEnd - rStart) * u;
+        const bw = branchWStart + (branchWEnd - branchWStart) * u;
+
+        for (let j = 0; j <= radialSegs; j++) {
+          const v = j / radialSegs;
+          const theta = v * Math.PI * 2;
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+
+          vNorm.set(
+            cosT * N.x + sinT * B.x,
+            cosT * N.y + sinT * B.y,
+            cosT * N.z + sinT * B.z
+          ).normalize();
+          vPos.copy(P).addScaledVector(vNorm, r);
+
+          verts.push(vPos.x, vPos.y, vPos.z);
+          norms.push(vNorm.x, vNorm.y, vNorm.z);
+          uvs.push(v, u * 2.5);
+
+          const hNorm = Math.max(0, Math.min(1, vPos.y / treeH));
+          const rNorm = Math.max(0, Math.min(1, Math.hypot(vPos.x, vPos.z) / maxR));
+          wTrunk.push(hNorm, rNorm, bw, phase);
+          wLeaf.push(0, 0, 0, 0);
+        }
+      }
+
+      const stride = radialSegs + 1;
+      for (let i = 0; i < tubularSegs; i++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = (i + 1) * stride + (j + 1);
+          const d = i * stride + (j + 1);
+          idx.push(a, b, d, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(norms, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('aWindTrunk', new THREE.Float32BufferAttribute(wTrunk, 4));
+      geo.setAttribute('aWindLeaf', new THREE.Float32BufferAttribute(wLeaf, 4));
+      geo.setIndex(idx);
+      return geo;
+    }
+
+    function createLeafCardGeo(origin, dir, size, treeH, maxR, branchW, branchPhase, leafPhase, leafFlex) {
+      // Crossed double quad card for rich 3D volume
+      const geos = [];
+      const up = new THREE.Vector3(0, 1, 0);
+      const qBase = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+
+      for (let k = 0; k < 2; k++) {
+        const g = new THREE.PlaneGeometry(size, size * 1.25, 1, 2);
+        g.translate(0, size * 0.55, 0);
+        if (k === 1) g.rotateY(Math.PI * 0.5);
+        g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(qBase));
+        g.translate(origin.x, origin.y, origin.z);
+
+        const pos = g.attributes.position;
+        const uv = g.attributes.uv;
+        const count = pos.count;
+        const wt = new Float32Array(count * 4);
+        const wl = new Float32Array(count * 4);
+
+        for (let i = 0; i < count; i++) {
+          const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+          const hNorm = Math.max(0, Math.min(1, py / treeH));
+          const rNorm = Math.max(0, Math.min(1, Math.hypot(px, pz) / maxR));
+          const tip = uv.getY(i); // 0 at stem, 1 at tip
+          wt[i * 4] = hNorm;
+          wt[i * 4 + 1] = rNorm;
+          wt[i * 4 + 2] = Math.min(1, branchW + 0.18 * tip);
+          wt[i * 4 + 3] = branchPhase;
+
+          wl[i * 4] = tip;
+          wl[i * 4 + 1] = leafPhase;
+          wl[i * 4 + 2] = leafFlex;
+          wl[i * 4 + 3] = size;
+        }
+        g.setAttribute('aWindTrunk', new THREE.BufferAttribute(wt, 4));
+        g.setAttribute('aWindLeaf', new THREE.BufferAttribute(wl, 4));
+        geos.push(g);
+      }
+      return geos;
+    }
+
+    function buildProceduralTree(type) {
+      const isBirch = type === 'birch';
+      const rand = createSeededRandom(isBirch ? 41377 : 90211);
+      const treeH = isBirch ? 10.2 : 9.0;
+      const maxR = isBirch ? 3.8 : 4.8;
+
+      const barkGeos = [];
+      const leafGeos = [];
+
+      // Main trunk
+      const trunkPts = [];
+      const trunkSteps = 7;
+      let cx = 0, cz = 0;
+      for (let i = 0; i <= trunkSteps; i++) {
+        const t = i / trunkSteps;
+        cx += (rand() - 0.5) * (isBirch ? 0.16 : 0.24) * t;
+        cz += (rand() - 0.5) * (isBirch ? 0.16 : 0.24) * t;
+        trunkPts.push(new THREE.Vector3(cx, t * treeH, cz));
+      }
+      const trunkCurve = new THREE.CatmullRomCurve3(trunkPts);
+      barkGeos.push(
+        createBranchSegmentGeo(
+          trunkPts,
+          isBirch ? 0.24 : 0.42,
+          isBirch ? 0.035 : 0.07,
+          10,
+          treeH,
+          maxR,
+          0.0,
+          isBirch ? 0.22 : 0.15,
+          0.1
+        )
+      );
+
+      // Primary limbs
+      const limbCount = isBirch ? 26 : 18;
+      for (let i = 0; i < limbCount; i++) {
+        const frac = (isBirch ? 0.24 : 0.30) + (i / limbCount) * (isBirch ? 0.72 : 0.66);
+        const start = trunkCurve.getPointAt(frac);
+        const az = i * 2.39996 + (rand() - 0.5) * 0.45; // golden angle
+        const limbPhase = rand(); // unique phase per branch!
+        const horizLen = (isBirch ? 2.6 : 3.7) * (1.05 - frac * 0.68) * (0.75 + rand() * 0.45);
+        const upBias = isBirch ? (0.45 + (1 - frac) * 0.25) : (0.35 + rand() * 0.45);
+
+        const dirX = Math.cos(az);
+        const dirZ = Math.sin(az);
+
+        const p0 = start.clone();
+        const p1 = start.clone().add(new THREE.Vector3(dirX * horizLen * 0.42, horizLen * upBias * 0.55, dirZ * horizLen * 0.42));
+        const p2 = start.clone().add(new THREE.Vector3(dirX * horizLen * 0.78, horizLen * (isBirch ? upBias * 0.55 : upBias * 0.85), dirZ * horizLen * 0.78));
+        // Birch tips droop gracefully; oak tips spread upward
+        const tipY = isBirch ? horizLen * (upBias * 0.2 - 0.32) : horizLen * upBias * 0.95;
+        const p3 = start.clone().add(new THREE.Vector3(dirX * horizLen, tipY, dirZ * horizLen));
+
+        const limbPts = [p0, p1, p2, p3];
+        const limbR0 = (isBirch ? 0.068 : 0.15) * (1.1 - frac * 0.65);
+        const limbR1 = isBirch ? 0.012 : 0.025;
+
+        barkGeos.push(
+          createBranchSegmentGeo(limbPts, limbR0, limbR1, 6, treeH, maxR, 0.15, 0.88, limbPhase)
+        );
+
+        const limbCurve = new THREE.CatmullRomCurve3(limbPts);
+        // Secondary twigs + hanging birch shoots
+        const subCount = isBirch ? 5 : 4;
+        for (let s = 0; s < subCount; s++) {
+          const sf = 0.35 + (s / subCount) * 0.62;
+          const sp0 = limbCurve.getPointAt(sf);
+          const subAz = az + (s % 2 === 0 ? 1 : -1) * (0.55 + rand() * 0.55);
+          const subLen = (isBirch ? 1.15 : 1.35) * (0.65 + rand() * 0.55);
+          const subPhase = (limbPhase + rand() * 0.35) % 1.0;
+
+          const sp1 = sp0.clone().add(new THREE.Vector3(
+            Math.cos(subAz) * subLen * 0.55,
+            isBirch ? -subLen * 0.12 : subLen * 0.35,
+            Math.sin(subAz) * subLen * 0.55
+          ));
+          const sp2 = sp0.clone().add(new THREE.Vector3(
+            Math.cos(subAz) * subLen,
+            isBirch ? -subLen * 0.65 : subLen * 0.45,
+            Math.sin(subAz) * subLen
+          ));
+
+          barkGeos.push(
+            createBranchSegmentGeo([sp0, sp1, sp2], limbR0 * 0.42, 0.008, 4, treeH, maxR, 0.55, 1.0, subPhase)
+          );
+
+          // Leaf clusters along twig
+          const leafClusterCount = isBirch ? 4 : 5;
+          for (let lf = 0; lf < leafClusterCount; lf++) {
+            const lPos = lf === 0 ? sp1 : sp2.clone().lerp(sp1, rand() * 0.65);
+            lPos.x += (rand() - 0.5) * 0.35;
+            lPos.y += (rand() - 0.5) * 0.3;
+            lPos.z += (rand() - 0.5) * 0.35;
+            const lDir = new THREE.Vector3(
+              Math.cos(subAz) * 0.6 + (rand() - 0.5),
+              isBirch ? -0.5 + (rand() - 0.5) * 0.6 : 0.4 + (rand() - 0.5) * 0.8,
+              Math.sin(subAz) * 0.6 + (rand() - 0.5)
+            ).normalize();
+            const cardSize = (isBirch ? 0.68 : 0.92) * (0.75 + rand() * 0.45);
+            const cards = createLeafCardGeo(lPos, lDir, cardSize, treeH, maxR, 0.92, subPhase, rand(), 0.4 + rand() * 0.6);
+            leafGeos.push(...cards);
+          }
+        }
+      }
+
+      // Crown top leaves
+      for (let i = 0; i < 10; i++) {
+        const topPos = trunkCurve.getPointAt(0.92 + rand() * 0.08);
+        topPos.x += (rand() - 0.5) * 0.7;
+        topPos.z += (rand() - 0.5) * 0.7;
+        const cards = createLeafCardGeo(
+          topPos,
+          new THREE.Vector3((rand() - 0.5), 0.8, (rand() - 0.5)).normalize(),
+          isBirch ? 0.75 : 1.05,
+          treeH,
+          maxR,
+          0.95,
+          rand(),
+          rand(),
+          0.8
+        );
+        leafGeos.push(...cards);
+      }
+
+      const group = new THREE.Group();
+      const barkGeo = mergeGeometries(barkGeos);
+      const leafGeo = mergeGeometries(leafGeos);
+
+      const barkMat = new THREE.MeshStandardMaterial({
+        map: isBirch ? birchBarkTex : oakBarkTex,
+        roughness: isBirch ? 0.72 : 0.9,
+        metalness: 0.02
+      });
+      applyStormWindShader(barkMat, false);
+
+      const leafMat = new THREE.MeshStandardMaterial({
+        map: isBirch ? birchLeafTex : oakLeafTex,
+        alphaTest: 0.38,
+        side: THREE.DoubleSide,
+        roughness: 0.62,
+        metalness: 0.0
+      });
+      applyStormWindShader(leafMat, false);
+
+      const barkMesh = new THREE.Mesh(barkGeo, barkMat);
+      barkMesh.castShadow = true;
+      barkMesh.receiveShadow = true;
+
+      const leafMesh = new THREE.Mesh(leafGeo, leafMat);
+      leafMesh.castShadow = true;
+      leafMesh.receiveShadow = true;
+
+      group.add(barkMesh, leafMesh);
+
+      const triCount = (barkGeo.index.count + leafGeo.index.count) / 3;
+      return { group, height: treeH, triCount: Math.round(triCount), bones: [] };
+    }
+
+    // =========================================================================
+    // ACTIVE TREE MANAGEMENT + GLB AUTO-ANALYZER (STATIC & SKELETAL)
+    // =========================================================================
+    let activeTreeGroup = null;
+    let activeBones = []; // for Skeletal Mesh GLB from ProcThreeTree
+
+    function clearActiveTree() {
+      if (!activeTreeGroup) return;
+      scene.remove(activeTreeGroup);
+      activeTreeGroup.traverse((obj) => {
+        if (obj.isMesh) {
+          if (obj.geometry) obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m && m.dispose) m.dispose(); });
+        }
+      });
+      activeTreeGroup = null;
+      activeBones = [];
+    }
+
+    function loadBuiltInTree(type) {
+      clearActiveTree();
+      state.currentTreeType = type;
+      state.isSkinnedModel = false;
+      const built = buildProceduralTree(type);
+      activeTreeGroup = built.group;
+      scene.add(activeTreeGroup);
+      windUniforms.uTreeHeight.value = built.height;
+
+      document.getElementById('hudModelName').textContent = type === 'birch' ? 'Берёза (процедурная)' : 'Дуб (процедурный)';
+      document.getElementById('hudMode').textContent = 'Шейдер';
+      document.getElementById('hudStats').textContent = `${built.triCount.toLocaleString('ru-RU')} треуг. · Вращение: ЛКМ`;
+
+      document.querySelectorAll('.tree-src-btn').forEach((btn) => {
+        btn.classList.remove('border-sky-400', 'bg-sky-500/20', 'text-sky-200');
+        btn.classList.add('border-slate-700', 'bg-slate-800/70', 'text-slate-200');
+      });
+      const activeBtn = document.getElementById(type === 'birch' ? 'btnTreeBirch' : 'btnTreeOak');
+      activeBtn.classList.remove('border-slate-700', 'bg-slate-800/70', 'text-slate-200');
+      activeBtn.classList.add('border-sky-400', 'bg-sky-500/20', 'text-sky-200');
+
+      resetCameraForHeight(built.height);
+    }
+
+    function resetCameraForHeight(h) {
+      const targetY = h * 0.46;
+      controls.target.set(0, targetY, 0);
+      camera.position.set(h * 1.15, h * 0.62, h * 1.32);
+      controls.syncFromCamera();
+      controls.update();
+    }
+
+    function prepareUploadedGLB(gltf, filename) {
+      clearActiveTree();
+      const root = gltf.scene;
+
+      // Measure bounding box
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const rawH = Math.max(0.01, size.y);
+      const targetH = 9.5;
+      const scale = targetH / rawH;
+      root.scale.setScalar(scale);
+
+      root.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(root);
+      const center2 = new THREE.Vector3();
+      box2.getCenter(center2);
+      root.position.set(-center2.x, -box2.min.y, -center2.z);
+      root.updateMatrixWorld(true);
+
+      const finalBox = new THREE.Box3().setFromObject(root);
+      const finalSize = new THREE.Vector3();
+      finalBox.getSize(finalSize);
+      const treeH = Math.max(1.0, finalSize.y);
+      const maxR = Math.max(0.8, Math.max(finalSize.x, finalSize.z) * 0.5);
+      windUniforms.uTreeHeight.value = treeH;
+
+      let skinnedFound = false;
+      let totalTris = 0;
+      const foundBones = [];
+      const seenBoneIds = new Set();
+      const tmpV = new THREE.Vector3();
+
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+
+        const geo = obj.geometry;
+        if (!geo || !geo.attributes.position) return;
+
+        totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const isLeafMesh = mats.some((m) => {
+          if (!m) return false;
+          const n = ((m.name || '') + ' ' + (obj.name || '')).toLowerCase();
+          return m.alphaMap || m.alphaTest > 0 || m.transparent || /leaf|leaves|foliage|canopy|needle|frond|card/.test(n);
+        }) || Boolean(geo.attributes._wind || geo.attributes.wind);
+
+        if (obj.isSkinnedMesh && obj.skeleton) {
+          skinnedFound = true;
+          obj.skeleton.bones.forEach((b) => {
+            if (seenBoneIds.has(b.uuid)) return;
+            seenBoneIds.add(b.uuid);
+            // Compute bone depth & world position
+            let depth = 0;
+            let cur = b.parent;
+            while (cur && cur.isBone) { depth++; cur = cur.parent; }
+            const wp = new THREE.Vector3();
+            b.getWorldPosition(wp);
+            const hNorm = Math.max(0, Math.min(1, wp.y / treeH));
+            const rNorm = Math.max(0, Math.min(1, Math.hypot(wp.x, wp.z) / maxR));
+            const angleHash = Math.abs(Math.sin(Math.atan2(wp.z, wp.x) * 7.3 + wp.y * 3.1 + depth * 1.7));
+            foundBones.push({
+              bone: b,
+              restQuat: b.quaternion.clone(),
+              depth,
+              hNorm,
+              rNorm,
+              phase: angleHash
+            });
+          });
+        }
+
+        // Compute per-vertex storm wind attributes for shader
+        const pos = geo.attributes.position;
+        const count = pos.count;
+        const wTrunk = new Float32Array(count * 4);
+        const wLeaf = new Float32Array(count * 4);
+        const existingWindTrunk = geo.attributes._wind_trunk || geo.attributes._WIND_TRUNK || geo.attributes.aWindTrunk || null;
+        const existingWindLeaf = geo.attributes._wind_leaf || geo.attributes._WIND_LEAF || geo.attributes.aWindLeaf || null;
+        const existingWind = geo.attributes._wind || geo.attributes.wind || null;
+
+        for (let i = 0; i < count; i++) {
+          if (existingWindTrunk && existingWindTrunk.itemSize >= 4) {
+            wTrunk[i * 4] = existingWindTrunk.getX(i);
+            wTrunk[i * 4 + 1] = existingWindTrunk.getY(i);
+            wTrunk[i * 4 + 2] = existingWindTrunk.getZ(i);
+            wTrunk[i * 4 + 3] = existingWindTrunk.getW(i);
+          } else {
+            tmpV.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+            const hNorm = Math.max(0, Math.min(1, tmpV.y / treeH));
+            const radDist = Math.hypot(tmpV.x, tmpV.z);
+            const rNorm = Math.max(0, Math.min(1, radDist / maxR));
+            const az = Math.atan2(tmpV.z, tmpV.x);
+            const sector = Math.floor(((az + Math.PI) / (Math.PI * 2)) * 8);
+            const band = Math.floor(hNorm * 6);
+            const branchPhase = Math.abs(Math.sin(sector * 12.9898 + band * 78.233) * 43758.5453) % 1;
+            const branchWeight = Math.min(1.0, Math.pow(rNorm, 0.85) * 0.85 + (isLeafMesh ? 0.25 : 0.0) * hNorm);
+
+            wTrunk[i * 4] = hNorm;
+            wTrunk[i * 4 + 1] = rNorm;
+            wTrunk[i * 4 + 2] = branchWeight;
+            wTrunk[i * 4 + 3] = branchPhase;
+          }
+
+          if (existingWindLeaf && existingWindLeaf.itemSize >= 4) {
+            wLeaf[i * 4] = existingWindLeaf.getX(i);
+            wLeaf[i * 4 + 1] = existingWindLeaf.getY(i);
+            wLeaf[i * 4 + 2] = existingWindLeaf.getZ(i);
+            wLeaf[i * 4 + 3] = existingWindLeaf.getW(i);
+          } else if (existingWind && existingWind.itemSize >= 4) {
+            wLeaf[i * 4] = existingWind.getX(i);
+            wLeaf[i * 4 + 1] = existingWind.getY(i);
+            wLeaf[i * 4 + 2] = existingWind.getZ(i);
+            wLeaf[i * 4 + 3] = existingWind.getW(i);
+          } else if (isLeafMesh) {
+            tmpV.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+            const rNorm = Math.max(0, Math.min(1, Math.hypot(tmpV.x, tmpV.z) / maxR));
+            const lfPhase = Math.abs(Math.sin(tmpV.x * 19.1 + tmpV.y * 13.7 + tmpV.z * 23.3));
+            wLeaf[i * 4] = 0.45 + 0.55 * rNorm;
+            wLeaf[i * 4 + 1] = lfPhase;
+            wLeaf[i * 4 + 2] = 0.5 + 0.5 * wTrunk[i * 4 + 3];
+            wLeaf[i * 4 + 3] = 0.6;
+          }
+        }
+
+        geo.setAttribute('aWindTrunk', new THREE.BufferAttribute(wTrunk, 4));
+        geo.setAttribute('aWindLeaf', new THREE.BufferAttribute(wLeaf, 4));
+
+        mats.forEach((m) => {
+          if (!m) return;
+          if (isLeafMesh && m.alphaTest === 0 && !m.transparent) {
+            m.side = THREE.DoubleSide;
+          }
+          applyStormWindShader(m, Boolean(obj.isSkinnedMesh));
+        });
+      });
+
+      activeTreeGroup = root;
+      activeBones = foundBones;
+      state.isSkinnedModel = skinnedFound && foundBones.length > 0;
+      state.currentTreeType = 'custom';
+      scene.add(activeTreeGroup);
+
+      document.getElementById('hudModelName').textContent = filename;
+      document.getElementById('hudMode').textContent = state.isSkinnedModel ? `Кости (${foundBones.length})` : 'Шейдер GLB';
+      document.getElementById('hudStats').textContent = `${Math.round(totalTris).toLocaleString('ru-RU')} треуг. · Высота ${treeH.toFixed(1)} м`;
+      document.getElementById('uploadStatus').textContent = state.isSkinnedModel
+        ? `Загружен скелетный меш: ${foundBones.length} костей управляются физикой шторма`
+        : `Загружен меш: веса ствола, веток и листьев рассчитаны автоматически`;
+
+      document.querySelectorAll('.tree-src-btn').forEach((btn) => {
+        btn.classList.remove('border-sky-400', 'bg-sky-500/20', 'text-sky-200');
+        btn.classList.add('border-slate-700', 'bg-slate-800/70', 'text-slate-200');
+      });
+
+      const embeddedPreset = root.userData && root.userData.stormWind;
+      if (embeddedPreset && typeof embeddedPreset === 'object') {
+        const numericKeys = ['strength','speed','steadyLean','gustStrength','gustFreq','gustSharp','turbulence','trunkBend','arcComp','branchWhip','branchChaos','branchFreq','leafFlutter','flutterHz','leafDrag'];
+        numericKeys.forEach((k) => {
+          if (typeof embeddedPreset[k] === 'number') state[k] = embeddedPreset[k];
+        });
+        if (typeof embeddedPreset.direction === 'number') {
+          state.baseDirection = embeddedPreset.direction;
+          updateDirectionUI(embeddedPreset.direction);
+        }
+        const slMap = [
+          ['slStrength','valStrength','strength',2],['slSpeed','valSpeed','speed',2],['slSteadyLean','valSteadyLean','steadyLean',2],
+          ['slGustStrength','valGustStrength','gustStrength',2],['slGustFreq','valGustFreq','gustFreq',2],['slGustSharp','valGustSharp','gustSharp',1],
+          ['slTurbulence','valTurbulence','turbulence',2],['slTrunkBend','valTrunkBend','trunkBend',2],['slArcComp','valArcComp','arcComp',2],
+          ['slBranchWhip','valBranchWhip','branchWhip',2],['slBranchChaos','valBranchChaos','branchChaos',2],['slBranchFreq','valBranchFreq','branchFreq',2],
+          ['slLeafFlutter','valLeafFlutter','leafFlutter',2],['slFlutterHz','valFlutterHz','flutterHz',1],['slLeafDrag','valLeafDrag','leafDrag',2]
+        ];
+        slMap.forEach(([sId, vId, key, d]) => {
+          const sl = document.getElementById(sId); const out = document.getElementById(vId);
+          if (sl && out) { sl.value = state[key]; out.textContent = Number(state[key]).toFixed(d); }
+        });
+        syncUniformsFromState();
+      }
+      resetCameraForHeight(treeH);
+      showToast(`Модель «${filename}» загружена (${state.isSkinnedModel ? 'режим костей' : 'режим шейдера'}${embeddedPreset ? ' + пресет' : ''})`);
+    }
+
+    // Drive skeletal mesh bones directly in real-time when a Skeletal Mesh GLB is loaded
+    const tmpEuler = new THREE.Euler();
+    const tmpDeltaQ = new THREE.Quaternion();
+    function updateSkeletalWind(t, gustFactor) {
+      if (!state.isSkinnedModel || activeBones.length === 0) return;
+
+      const rad = (state.direction * Math.PI) / 180;
+      const wx = Math.cos(rad);
+      const wz = Math.sin(rad);
+      const px = -wz;
+      const pz = wx;
+
+      for (let i = 0; i < activeBones.length; i++) {
+        const item = activeBones[i];
+        const depthFactor = Math.min(1.0, item.depth / 4.0);
+        const phase = item.phase * Math.PI * 2;
+
+        // Primary bend along wind
+        const steady = state.steadyLean * 0.16 * state.trunkBend * (0.25 + item.hNorm * 0.75);
+        const gustWave = gustFactor * state.gustStrength * 0.14 * state.trunkBend;
+
+        // Independent branch whipping & cross-sway
+        const whip = Math.sin(t * state.branchFreq * (1.1 + item.phase * 0.5) + phase)
+          * state.branchWhip * 0.14 * (0.2 + depthFactor * 0.8 + item.rNorm * 0.5);
+        const cross = Math.cos(t * state.branchFreq * 1.55 + phase * 1.9)
+          * state.branchChaos * 0.12 * (0.15 + depthFactor * 0.85) * (0.5 + state.turbulence * 0.4);
+
+        const totalAlong = (steady + gustWave + whip) * state.strength * 0.32;
+        const totalCross = cross * state.strength * 0.32;
+
+        // Bend around axes perpendicular to wind vector
+        const rotX = (wz * totalAlong + pz * totalCross);
+        const rotZ = -(wx * totalAlong + px * totalCross);
+        const twistY = Math.sin(t * state.branchFreq * 1.3 + phase * 2.4) * state.turbulence * state.branchChaos * 0.06 * depthFactor;
+
+        tmpEuler.set(
+          Math.max(-0.85, Math.min(0.85, rotX)),
+          Math.max(-0.5, Math.min(0.5, twistY)),
+          Math.max(-0.85, Math.min(0.85, rotZ)),
+          'XYZ'
+        );
+        tmpDeltaQ.setFromEuler(tmpEuler);
+        item.bone.quaternion.copy(item.restQuat).multiply(tmpDeltaQ);
+      }
+    }
+
+    // =========================================================================
+    // UI WIRING & INTERACTIONS
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3600);
+    }
+
+    function getCardinal(deg) {
+      const dirs = ['В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ', 'С', 'СВ'];
+      const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+      return dirs[idx];
+    }
+
+    function syncUniformsFromState() {
+      const rad = (state.direction * Math.PI) / 180;
+      windUniforms.uWindDir.value.set(Math.cos(rad), Math.sin(rad));
+      windUniforms.uStrength.value = state.strength;
+      windUniforms.uSpeed.value = state.speed;
+      windUniforms.uSteadyLean.value = state.steadyLean;
+      windUniforms.uGustStrength.value = state.gustStrength;
+      windUniforms.uGustFreq.value = state.gustFreq;
+      windUniforms.uGustSharp.value = state.gustSharp;
+      windUniforms.uTurbulence.value = state.turbulence;
+      windUniforms.uTrunkBend.value = state.trunkBend;
+      windUniforms.uArcComp.value = state.arcComp;
+      windUniforms.uBranchWhip.value = state.branchWhip;
+      windUniforms.uBranchChaos.value = state.branchChaos;
+      windUniforms.uBranchFreq.value = state.branchFreq;
+      windUniforms.uLeafFlutter.value = state.leafFlutter;
+      windUniforms.uFlutterHz.value = state.flutterHz;
+      windUniforms.uLeafDrag.value = state.leafDrag;
+      windUniforms.uDebugMode.value = state.debugWeights ? 1.0 : 0.0;
+
+      // Update sky mood subtly based on storm intensity
+      const stormMix = Math.min(1, state.strength / 4.2);
+      const calmSky = new THREE.Color(0x1b2c47);
+      const stormSky = new THREE.Color(0x0d1424);
+      scene.background.copy(calmSky).lerp(stormSky, stormMix);
+      scene.fog.color.copy(scene.background);
+      scene.fog.density = 0.012 + stormMix * 0.012;
+      sunLight.intensity = 1.65 - stormMix * 0.45;
+    }
+
+    function updateDirectionUI(deg) {
+      const norm = ((deg % 360) + 360) % 360;
+      state.direction = norm;
+      document.getElementById('slDirection').value = Math.round(norm);
+      document.getElementById('valDirection').textContent = `${Math.round(norm)}°`;
+      document.getElementById('compassNeedle').style.transform = `rotate(${norm}deg)`;
+      document.getElementById('hudDir').textContent = `${Math.round(norm)}° ${getCardinal(norm)}`;
+      arrowPivot.rotation.y = -(norm * Math.PI) / 180;
+      syncUniformsFromState();
+    }
+
+    function bindSlider(id, valId, key, suffix = '', digits = 2) {
+      const sl = document.getElementById(id);
+      const out = document.getElementById(valId);
+      sl.addEventListener('input', () => {
+        const v = parseFloat(sl.value);
+        state[key] = v;
+        out.textContent = v.toFixed(digits) + suffix;
+        syncUniformsFromState();
+      });
+    }
+
+    bindSlider('slStrength', 'valStrength', 'strength', '', 2);
+    bindSlider('slSpeed', 'valSpeed', 'speed', '', 2);
+    bindSlider('slSteadyLean', 'valSteadyLean', 'steadyLean', '', 2);
+    bindSlider('slGustStrength', 'valGustStrength', 'gustStrength', '', 2);
+    bindSlider('slGustFreq', 'valGustFreq', 'gustFreq', '', 2);
+    bindSlider('slGustSharp', 'valGustSharp', 'gustSharp', '', 1);
+    bindSlider('slTurbulence', 'valTurbulence', 'turbulence', '', 2);
+    bindSlider('slTrunkBend', 'valTrunkBend', 'trunkBend', '', 2);
+    bindSlider('slArcComp', 'valArcComp', 'arcComp', '', 2);
+    bindSlider('slBranchWhip', 'valBranchWhip', 'branchWhip', '', 2);
+    bindSlider('slBranchChaos', 'valBranchChaos', 'branchChaos', '', 2);
+    bindSlider('slBranchFreq', 'valBranchFreq', 'branchFreq', '', 2);
+    bindSlider('slLeafFlutter', 'valLeafFlutter', 'leafFlutter', '', 2);
+    bindSlider('slFlutterHz', 'valFlutterHz', 'flutterHz', '', 1);
+    bindSlider('slLeafDrag', 'valLeafDrag', 'leafDrag', '', 2);
+    bindSlider('slShiftSpeed', 'valShiftSpeed', 'shiftSpeed', '', 2);
+    bindSlider('slShiftRange', 'valShiftRange', 'shiftRange', '°', 0);
+
+    document.getElementById('slDirection').addEventListener('input', (e) => {
+      const deg = parseFloat(e.target.value);
+      state.baseDirection = deg;
+      updateDirectionUI(deg);
+    });
+
+    // Interactive Compass Dial
+    const compassDial = document.getElementById('compassDial');
+    let compassDragging = false;
+    function setCompassFromPointer(e) {
+      const rect = compassDial.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const deg = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+      state.baseDirection = ((deg % 360) + 360) % 360;
+      updateDirectionUI(state.baseDirection);
+    }
+    compassDial.addEventListener('pointerdown', (e) => {
+      compassDragging = true;
+      compassDial.setPointerCapture(e.pointerId);
+      setCompassFromPointer(e);
+    });
+    compassDial.addEventListener('pointermove', (e) => {
+      if (compassDragging) setCompassFromPointer(e);
+    });
+    compassDial.addEventListener('pointerup', () => { compassDragging = false; });
+
+    // Checkboxes
+    const chkAutoShift = document.getElementById('chkAutoShift');
+    const autoShiftControls = document.getElementById('autoShiftControls');
+    function updateAutoShiftUI() {
+      chkAutoShift.checked = state.autoShift;
+      if (state.autoShift) {
+        autoShiftControls.classList.remove('opacity-50', 'pointer-events-none');
+      } else {
+        autoShiftControls.classList.add('opacity-50', 'pointer-events-none');
+      }
+    }
+    chkAutoShift.addEventListener('change', () => {
+      state.autoShift = chkAutoShift.checked;
+      state.baseDirection = state.direction;
+      updateAutoShiftUI();
+    });
+
+    document.getElementById('chkWindParticles').addEventListener('change', (e) => {
+      state.showParticles = e.target.checked;
+    });
+    document.getElementById('chkWindArrow').addEventListener('change', (e) => {
+      state.showArrow = e.target.checked;
+      windIndicatorGroup.visible = state.showArrow;
+    });
+    document.getElementById('chkDebugWeights').addEventListener('change', (e) => {
+      state.debugWeights = e.target.checked;
+      syncUniformsFromState();
+    });
+
+    // Presets
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      Object.keys(p).forEach((k) => {
+        if (k !== 'label') state[k] = p[k];
+      });
+
+      const mapping = [
+        ['slStrength', 'valStrength', 'strength', '', 2],
+        ['slSpeed', 'valSpeed', 'speed', '', 2],
+        ['slSteadyLean', 'valSteadyLean', 'steadyLean', '', 2],
+        ['slGustStrength', 'valGustStrength', 'gustStrength', '', 2],
+        ['slGustFreq', 'valGustFreq', 'gustFreq', '', 2],
+        ['slGustSharp', 'valGustSharp', 'gustSharp', '', 1],
+        ['slTurbulence', 'valTurbulence', 'turbulence', '', 2],
+        ['slTrunkBend', 'valTrunkBend', 'trunkBend', '', 2],
+        ['slArcComp', 'valArcComp', 'arcComp', '', 2],
+        ['slBranchWhip', 'valBranchWhip', 'branchWhip', '', 2],
+        ['slBranchChaos', 'valBranchChaos', 'branchChaos', '', 2],
+        ['slBranchFreq', 'valBranchFreq', 'branchFreq', '', 2],
+        ['slLeafFlutter', 'valLeafFlutter', 'leafFlutter', '', 2],
+        ['slFlutterHz', 'valFlutterHz', 'flutterHz', '', 1],
+        ['slLeafDrag', 'valLeafDrag', 'leafDrag', '', 2],
+        ['slShiftSpeed', 'valShiftSpeed', 'shiftSpeed', '', 2],
+        ['slShiftRange', 'valShiftRange', 'shiftRange', '°', 0]
+      ];
+      mapping.forEach(([slId, valId, key, suffix, digits]) => {
+        const sl = document.getElementById(slId);
+        const out = document.getElementById(valId);
+        if (sl && out) {
+          sl.value = state[key];
+          out.textContent = Number(state[key]).toFixed(digits) + suffix;
+        }
+      });
+      updateAutoShiftUI();
+      syncUniformsFromState();
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        const active = btn.dataset.preset === name;
+        btn.classList.toggle('border-sky-400', active);
+        btn.classList.toggle('bg-sky-500/20', active);
+        btn.classList.toggle('text-sky-200', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('border-slate-700', !active);
+        btn.classList.toggle('bg-slate-800/70', !active);
+        btn.classList.toggle('text-slate-200', !active);
+      });
+    }
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const isAct = b.dataset.tab === target;
+          b.classList.toggle('text-sky-300', isAct);
+          b.classList.toggle('border-sky-400', isAct);
+          b.classList.toggle('bg-slate-800/40', isAct);
+          b.classList.toggle('text-slate-400', !isAct);
+          b.classList.toggle('border-transparent', !isAct);
+        });
+        document.querySelectorAll('.tab-pane').forEach((pane) => {
+          pane.classList.toggle('hidden', pane.id !== `tab-${target}`);
+        });
+      });
+    });
+
+    // Panel toggle
+    const controlPanel = document.getElementById('controlPanel');
+    const togglePanelBtn = document.getElementById('togglePanelBtn');
+    const togglePanelLabel = document.getElementById('togglePanelLabel');
+    let panelVisible = true;
+    togglePanelBtn.addEventListener('click', () => {
+      panelVisible = !panelVisible;
+      controlPanel.style.transform = panelVisible ? 'translateX(0)' : 'translateX(120%)';
+      togglePanelLabel.textContent = panelVisible ? 'Скрыть панель' : 'Настройки';
+    });
+
+    // Pause & Manual Burst
+    const btnPause = document.getElementById('btnPause');
+    btnPause.addEventListener('click', () => {
+      state.paused = !state.paused;
+      btnPause.textContent = state.paused ? 'Продолжить' : 'Пауза';
+    });
+    document.getElementById('btnBurst').addEventListener('click', () => {
+      state.manualBurst = 2.4;
+      showToast('Шквальный порыв!');
+    });
+
+    // Built-in trees
+    document.getElementById('btnTreeBirch').addEventListener('click', () => loadBuiltInTree('birch'));
+    document.getElementById('btnTreeOak').addEventListener('click', () => loadBuiltInTree('oak'));
+
+    // Reset camera
+    document.getElementById('btnResetCamera').addEventListener('click', () => {
+      resetCameraForHeight(windUniforms.uTreeHeight.value);
+    });
+
+    // GLB Upload & Drag-and-Drop
+    const gltfLoader = (typeof THREE !== 'undefined' && THREE.GLTFLoader) ? new THREE.GLTFLoader() : null;
+    const glbFileInput = document.getElementById('glbFileInput');
+    document.getElementById('btnUploadGlb').addEventListener('click', () => glbFileInput.click());
+
+    function handleGlbFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      document.getElementById('uploadStatus').textContent = `Загрузка ${file.name}...`;
+      reader.onload = (ev) => {
+        if (!gltfLoader) {
+          document.getElementById('uploadStatus').textContent = 'GLTFLoader не загружен (проверьте сеть)';
+          showToast('Не удалось инициализировать GLTFLoader');
+          return;
+        }
+        try {
+          gltfLoader.parse(
+            ev.target.result,
+            '',
+            (gltf) => prepareUploadedGLB(gltf, file.name),
+            (err) => {
+              document.getElementById('uploadStatus').textContent = 'Ошибка чтения GLB/glTF';
+              showToast('Не удалось загрузить файл: проверьте формат .glb');
+              console.error(err);
+            }
+          );
+        } catch (err) {
+          document.getElementById('uploadStatus').textContent = 'Ошибка обработки файла';
+          showToast('Ошибка при разборе GLB');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    glbFileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleGlbFile(e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+
+    const dropOverlay = document.getElementById('dropOverlay');
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      dropOverlay.classList.remove('hidden');
+      dropOverlay.classList.add('flex');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) {
+        dropOverlay.classList.add('hidden');
+        dropOverlay.classList.remove('flex');
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay.classList.add('hidden');
+      dropOverlay.classList.remove('flex');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleGlbFile(file);
+    });
+
+    // =========================================================================
+    // THREE.JS PROJECT EXPORT (GLB WITH BAKED WEIGHTS + PRESET & RUNTIME JS)
+    // =========================================================================
+    function getCurrentWindPreset() {
+      return {
+        direction: Math.round(state.direction),
+        strength: Number(state.strength.toFixed(3)),
+        speed: Number(state.speed.toFixed(3)),
+        steadyLean: Number(state.steadyLean.toFixed(3)),
+        gustStrength: Number(state.gustStrength.toFixed(3)),
+        gustFreq: Number(state.gustFreq.toFixed(3)),
+        gustSharp: Number(state.gustSharp.toFixed(2)),
+        turbulence: Number(state.turbulence.toFixed(3)),
+        trunkBend: Number(state.trunkBend.toFixed(3)),
+        arcComp: Number(state.arcComp.toFixed(3)),
+        branchWhip: Number(state.branchWhip.toFixed(3)),
+        branchChaos: Number(state.branchChaos.toFixed(3)),
+        branchFreq: Number(state.branchFreq.toFixed(3)),
+        leafFlutter: Number(state.leafFlutter.toFixed(3)),
+        flutterHz: Number(state.flutterHz.toFixed(2)),
+        leafDrag: Number(state.leafDrag.toFixed(3)),
+        treeHeight: Number(windUniforms.uTreeHeight.value.toFixed(2))
+      };
+    }
+
+    function getExportBaseName() {
+      const raw = document.getElementById('hudModelName').textContent || 'tree';
+      const slug = raw.toLowerCase().replace(/\.(glb|gltf)$/i, '').replace(/[^a-zа-я0-9_-]+/gi, '-').replace(/^-+|-+$/g, '');
+      return (slug || 'tree') + '-storm';
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 150);
+    }
+
+    function buildRuntimeJsModule(preset) {
+      const presetJson = JSON.stringify(preset, null, 2);
+      return [
+        '// storm-wind-runtime.js — готовый модуль штормового ветра для Three.js',
+        '// Поддерживает обычные меши (.glb с весами _WIND_TRUNK/_WIND_LEAF или без них) и скелетные меши (SkinnedMesh).',
+        'import * as THREE from "three";',
+        '',
+        'export const DEFAULT_STORM_PRESET = ' + presetJson + ';',
+        '',
+        'const GLSL_HELPERS = `',
+        '  attribute vec4 aWindTrunk;',
+        '  attribute vec4 aWindLeaf;',
+        '  uniform float uTime;',
+        '  uniform vec2 uWindDir;',
+        '  uniform float uStrength;',
+        '  uniform float uSpeed;',
+        '  uniform float uSteadyLean;',
+        '  uniform float uGustStrength;',
+        '  uniform float uGustFreq;',
+        '  uniform float uGustSharp;',
+        '  uniform float uTurbulence;',
+        '  uniform float uTrunkBend;',
+        '  uniform float uArcComp;',
+        '  uniform float uBranchWhip;',
+        '  uniform float uBranchChaos;',
+        '  uniform float uBranchFreq;',
+        '  uniform float uLeafFlutter;',
+        '  uniform float uFlutterHz;',
+        '  uniform float uLeafDrag;',
+        '  uniform float uTreeHeight;',
+        '  uniform float uManualBurst;',
+        '  float tgHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
+        '  float tgNoise(vec2 p) {',
+        '    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);',
+        '    return mix(mix(tgHash(i), tgHash(i + vec2(1.0, 0.0)), u.x), mix(tgHash(i + vec2(0.0, 1.0)), tgHash(i + vec2(1.0, 1.0)), u.x), u.y);',
+        '  }',
+        '`;',
+        '',
+        'function injectStormShader(material, uniforms, isSkinnedOnlyLeaf) {',
+        '  material.onBeforeCompile = (shader) => {',
+        '    Object.keys(uniforms).forEach((k) => { shader.uniforms[k] = uniforms[k]; });',
+        '    shader.vertexShader = shader.vertexShader',
+        '      .replace("#include <common>", "#include <common>\n" + GLSL_HELPERS)',
+        '      .replace("#include <begin_vertex>", `#include <begin_vertex>',
+        '        float t = uTime * uSpeed;',
+        '        vec2 wDir = normalize(uWindDir + vec2(0.0001, 0.0));',
+        '        vec2 colX = vec2(modelMatrix[0].x, modelMatrix[0].z);',
+        '        vec2 colZ = vec2(modelMatrix[2].x, modelMatrix[2].z);',
+        '        float det = colX.x * colZ.y - colX.y * colZ.x;',
+        '        vec2 localWind = abs(det) > 0.0001 ? normalize(vec2((colZ.y * wDir.x - colZ.x * wDir.y) / det, (-colX.y * wDir.x + colX.x * wDir.y) / det)) : wDir;',
+        '        vec2 localPerp = vec2(-localWind.y, localWind.x);',
+        '        vec4 wp = modelMatrix * vec4(transformed, 1.0);',
+        '        vec2 gustUV = wp.xz * 0.14 - wDir * (t * uGustFreq * 0.85);',
+        '        float rawGust = clamp(tgNoise(gustUV) * 0.65 + tgNoise(gustUV * 2.3 + vec2(5.2, 1.3) - wDir * (t * uGustFreq * 0.4)) * 0.35, 0.0, 1.0);',
+        '        float gustEnvelope = pow(rawGust, uGustSharp) * uGustStrength + uManualBurst;',
+        '        float turbA = (tgNoise(wp.xz * 0.45 + vec2(t * 1.4, -t * 1.1)) - 0.5) * 2.0;',
+        '        float turbB = (tgNoise(wp.xy * 0.55 + vec2(-t * 1.7, t * 1.3)) - 0.5) * 2.0;',
+        '        float hNorm = clamp(aWindTrunk.x, 0.0, 1.0);',
+        '        float rNorm = clamp(aWindTrunk.y, 0.0, 1.0);',
+        '        float branchW = clamp(aWindTrunk.z, 0.0, 1.0);',
+        '        float branchPhase = aWindTrunk.w * 6.2831853;',
+        '        ${isSkinnedOnlyLeaf ? "" : `',
+        '        float trunkProfile = hNorm * hNorm;',
+        '        float bendMag = trunkProfile * uTrunkBend * uStrength * (uSteadyLean + gustEnvelope + turbA * 0.22 * uTurbulence) * (uTreeHeight * 0.11);',
+        '        vec2 dispXZ = localWind * bendMag + localPerp * (trunkProfile * uStrength * uTurbulence * 0.14 * sin(t * 1.65 + turbB * 2.2));',
+        '        float brAmp = branchW * (0.35 + 0.65 * rNorm) * uStrength * uBranchWhip * 0.19;',
+        '        float brWave = sin(t * uBranchFreq * (1.1 + 0.45 * aWindTrunk.w) + branchPhase + wp.y * 0.4) + sin(t * uBranchFreq * 2.15 + branchPhase * 1.7 + turbA * 2.0) * 0.45;',
+        '        float brCross = cos(t * uBranchFreq * 1.45 + branchPhase * 2.3 + turbB * 2.5);',
+        '        dispXZ += localWind * (brAmp * brWave * (0.65 + gustEnvelope * 0.7)) + localPerp * (brAmp * uBranchChaos * brCross * (0.55 + uTurbulence * 0.45));',
+        '        transformed.xz += dispXZ;',
+        '        transformed.y -= uArcComp * dot(dispXZ, dispXZ) / (2.0 * max(1.5, uTreeHeight)) - brAmp * 0.28 * sin(t * uBranchFreq * 1.85 + branchPhase * 1.3);',
+        '        `}',
+        '        if (aWindLeaf.x > 0.001) {',
+        '          float lfPhase = aWindLeaf.y * 6.2831853 + branchPhase;',
+        '          float lfRate = uFlutterHz * (0.75 + 0.5 * aWindLeaf.z);',
+        '          float lfOsc = sin(uTime * lfRate + lfPhase) + 0.4 * sin(uTime * lfRate * 1.83 + lfPhase * 2.1);',
+        '          float lfMag = aWindLeaf.x * (0.5 + 0.5 * aWindLeaf.z) * uLeafFlutter * (0.15 + uStrength * 0.11) * (0.75 + gustEnvelope * 0.65);',
+        '          transformed += normal * (lfOsc * lfMag * 0.22);',
+        '          transformed.xz += localWind * (aWindLeaf.x * uLeafDrag * uStrength * (0.04 + 0.05 * gustEnvelope));',
+        '          transformed.y += cos(uTime * lfRate * 1.15 + lfPhase) * lfMag * 0.14;',
+        '        }',
+        '      `);',
+        '  };',
+        '  material.customProgramCacheKey = () => (isSkinnedOnlyLeaf ? "storm-leaf-only" : "storm-full");',
+        '  material.needsUpdate = true;',
+        '}',
+        '',
+        '/**',
+        ' * Подключает штормовой ветер к загруженному дереву (gltf.scene).',
+        ' * Автоматически читает встроенный пресет из treeRoot.userData.stormWind и веса _WIND_TRUNK/_WIND_LEAF.',
+        ' */',
+        'export function attachStormWind(treeRoot, overridePreset = {}) {',
+        '  const cfg = { ...DEFAULT_STORM_PRESET, ...(treeRoot.userData?.stormWind || {}), ...overridePreset };',
+        '  treeRoot.updateMatrixWorld(true);',
+        '  const box = new THREE.Box3().setFromObject(treeRoot);',
+        '  const size = new THREE.Vector3();',
+        '  box.getSize(size);',
+        '  const treeH = cfg.treeHeight || Math.max(1.0, size.y);',
+        '  const maxR = Math.max(0.8, Math.max(size.x, size.z) * 0.5);',
+        '',
+        '  const rad = (cfg.direction * Math.PI) / 180;',
+        '  const uniforms = {',
+        '    uTime: { value: 0 },',
+        '    uWindDir: { value: new THREE.Vector2(Math.cos(rad), Math.sin(rad)) },',
+        '    uStrength: { value: cfg.strength },',
+        '    uSpeed: { value: cfg.speed },',
+        '    uSteadyLean: { value: cfg.steadyLean },',
+        '    uGustStrength: { value: cfg.gustStrength },',
+        '    uGustFreq: { value: cfg.gustFreq },',
+        '    uGustSharp: { value: cfg.gustSharp },',
+        '    uTurbulence: { value: cfg.turbulence },',
+        '    uTrunkBend: { value: cfg.trunkBend },',
+        '    uArcComp: { value: cfg.arcComp },',
+        '    uBranchWhip: { value: cfg.branchWhip },',
+        '    uBranchChaos: { value: cfg.branchChaos },',
+        '    uBranchFreq: { value: cfg.branchFreq },',
+        '    uLeafFlutter: { value: cfg.leafFlutter },',
+        '    uFlutterHz: { value: cfg.flutterHz },',
+        '    uLeafDrag: { value: cfg.leafDrag },',
+        '    uTreeHeight: { value: treeH },',
+        '    uManualBurst: { value: 0 }',
+        '  };',
+        '',
+        '  const bones = [];',
+        '  const seenBones = new Set();',
+        '  const tmpV = new THREE.Vector3();',
+        '',
+        '  treeRoot.traverse((obj) => {',
+        '    if (!obj.isMesh || !obj.geometry?.attributes?.position) return;',
+        '    const geo = obj.geometry;',
+        '    const pos = geo.attributes.position;',
+        '    const count = pos.count;',
+        '    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];',
+        '    const isLeaf = mats.some((m) => m && (m.alphaMap || m.alphaTest > 0 || m.transparent || /leaf|leaves|foliage|canopy/i.test((m.name || "") + obj.name)));',
+        '',
+        '    const bakedTrunk = geo.attributes._wind_trunk || geo.attributes._WIND_TRUNK || geo.attributes.aWindTrunk;',
+        '    const bakedLeaf = geo.attributes._wind_leaf || geo.attributes._WIND_LEAF || geo.attributes.aWindLeaf;',
+        '',
+        '    if (bakedTrunk) {',
+        '      geo.setAttribute("aWindTrunk", bakedTrunk);',
+        '    } else {',
+        '      const arr = new Float32Array(count * 4);',
+        '      for (let i = 0; i < count; i++) {',
+        '        tmpV.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);',
+        '        const hN = Math.max(0, Math.min(1, (tmpV.y - box.min.y) / treeH));',
+        '        const rN = Math.max(0, Math.min(1, Math.hypot(tmpV.x, tmpV.z) / maxR));',
+        '        const sec = Math.floor(((Math.atan2(tmpV.z, tmpV.x) + Math.PI) / (Math.PI * 2)) * 8);',
+        '        const ph = Math.abs(Math.sin(sec * 12.9898 + Math.floor(hN * 6) * 78.233) * 43758.5453) % 1;',
+        '        arr[i * 4] = hN; arr[i * 4 + 1] = rN; arr[i * 4 + 2] = Math.min(1, Math.pow(rN, 0.85) * 0.85 + (isLeaf ? 0.25 * hN : 0)); arr[i * 4 + 3] = ph;',
+        '      }',
+        '      geo.setAttribute("aWindTrunk", new THREE.BufferAttribute(arr, 4));',
+        '    }',
+        '',
+        '    if (bakedLeaf) {',
+        '      geo.setAttribute("aWindLeaf", bakedLeaf);',
+        '    } else {',
+        '      const arr = new Float32Array(count * 4);',
+        '      if (isLeaf) {',
+        '        for (let i = 0; i < count; i++) {',
+        '          tmpV.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);',
+        '          const rN = Math.max(0, Math.min(1, Math.hypot(tmpV.x, tmpV.z) / maxR));',
+        '          arr[i * 4] = 0.45 + 0.55 * rN; arr[i * 4 + 1] = Math.abs(Math.sin(tmpV.x * 19.1 + tmpV.y * 13.7 + tmpV.z * 23.3)); arr[i * 4 + 2] = 0.7; arr[i * 4 + 3] = 0.6;',
+        '        }',
+        '      }',
+        '      geo.setAttribute("aWindLeaf", new THREE.BufferAttribute(arr, 4));',
+        '    }',
+        '',
+        '    if (obj.isSkinnedMesh && obj.skeleton) {',
+        '      obj.skeleton.bones.forEach((b) => {',
+        '        if (seenBones.has(b.uuid)) return;',
+        '        seenBones.add(b.uuid);',
+        '        let depth = 0, cur = b.parent;',
+        '        while (cur && cur.isBone) { depth++; cur = cur.parent; }',
+        '        const wp = new THREE.Vector3(); b.getWorldPosition(wp);',
+        '        bones.push({ bone: b, restQuat: b.quaternion.clone(), depth, hNorm: Math.min(1, Math.max(0, (wp.y - box.min.y) / treeH)), rNorm: Math.min(1, Math.hypot(wp.x, wp.z) / maxR), phase: Math.abs(Math.sin(Math.atan2(wp.z, wp.x) * 7.3 + wp.y * 3.1 + depth * 1.7)) });',
+        '      });',
+        '    }',
+        '',
+        '    mats.forEach((m) => { if (m) injectStormShader(m, uniforms, Boolean(obj.isSkinnedMesh)); });',
+        '  });',
+        '',
+        '  const tmpEuler = new THREE.Euler();',
+        '  const tmpQ = new THREE.Quaternion();',
+        '',
+        '  return {',
+        '    uniforms,',
+        '    config: cfg,',
+        '    setDirection(deg) {',
+        '      cfg.direction = deg;',
+        '      const r = (deg * Math.PI) / 180;',
+        '      uniforms.uWindDir.value.set(Math.cos(r), Math.sin(r));',
+        '    },',
+        '    setStrength(val) { cfg.strength = val; uniforms.uStrength.value = val; },',
+        '    triggerBurst(amount = 2.0) { uniforms.uManualBurst.value = amount; },',
+        '    update(dt) {',
+        '      uniforms.uTime.value += dt;',
+        '      if (uniforms.uManualBurst.value > 0.001) uniforms.uManualBurst.value = Math.max(0, uniforms.uManualBurst.value - dt * 1.35);',
+        '      if (bones.length > 0) {',
+        '        const t = uniforms.uTime.value * cfg.speed;',
+        '        const raw = 0.5 + 0.5 * Math.sin(t * cfg.gustFreq * 1.15) * 0.65 + 0.35 * Math.sin(t * cfg.gustFreq * 2.3 + 1.1);',
+        '        const g = Math.pow(Math.max(0, Math.min(1, raw)), cfg.gustSharp) + uniforms.uManualBurst.value * 0.5;',
+        '        const r = (cfg.direction * Math.PI) / 180; const wx = Math.cos(r), wz = Math.sin(r), px = -wz, pz = wx;',
+        '        for (const item of bones) {',
+        '          const dF = Math.min(1, item.depth / 4); const ph = item.phase * Math.PI * 2;',
+        '          const along = (cfg.steadyLean * 0.16 * cfg.trunkBend * (0.25 + item.hNorm * 0.75) + g * cfg.gustStrength * 0.14 * cfg.trunkBend + Math.sin(t * cfg.branchFreq * (1.1 + item.phase * 0.5) + ph) * cfg.branchWhip * 0.14 * (0.2 + dF * 0.8 + item.rNorm * 0.5)) * cfg.strength * 0.32;',
+        '          const cross = Math.cos(t * cfg.branchFreq * 1.55 + ph * 1.9) * cfg.branchChaos * 0.12 * (0.15 + dF * 0.85) * (0.5 + cfg.turbulence * 0.4) * cfg.strength * 0.32;',
+        '          tmpEuler.set(Math.max(-0.85, Math.min(0.85, wz * along + pz * cross)), 0, Math.max(-0.85, Math.min(0.85, -(wx * along + px * cross))), "XYZ");',
+        '          tmpQ.setFromEuler(tmpEuler);',
+        '          item.bone.quaternion.copy(item.restQuat).multiply(tmpQ);',
+        '        }',
+        '      }',
+        '    }',
+        '  };',
+        '}'
+      ].join('\n');
+    }
+
+    function buildUsageSnippet(baseName) {
+      return [
+        '// 1) Положите скачанные файлы "' + baseName + '.glb" и "storm-wind-runtime.js" в ваш Three.js проект',
+        'import * as THREE from "three";',
+        'import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";',
+        'import { attachStormWind } from "' + '.' + '/storm-wind-runtime.js";',
+        '',
+        'const loader = new GLTFLoader();',
+        'const windTrees = [];',
+        '',
+        '// 2) Загружайте и расставляйте деревья в локации (пресет уже зашит внутри .glb!)',
+        'loader.load("./models/' + baseName + '.glb", (gltf) => {',
+        '  const tree = gltf.scene;',
+        '  tree.position.set(10, 0, -5);',
+        '  scene.add(tree);',
+        '',
+        '  // Подхватит пресет из .glb автоматически (или переопределите отдельные поля вторым аргументом):',
+        '  const windCtrl = attachStormWind(tree /*, { strength: 3.2, direction: 120 } */);',
+        '  windTrees.push(windCtrl);',
+        '});',
+        '',
+        '// 3) В вашем цикле рендера (requestAnimationFrame):',
+        'const clock = new THREE.Clock();',
+        'function animate() {',
+        '  requestAnimationFrame(animate);',
+        '  const dt = clock.getDelta();',
+        '  for (const w of windTrees) {',
+        '    w.update(dt);',
+        '    // Можно менять направление/силу погоды на лету:',
+        '    // w.setDirection(currentWeatherAngle);',
+        '    // w.setStrength(currentStormStrength);',
+        '  }',
+        '  renderer.render(scene, camera);',
+        '}'
+      ].join('\n');
+    }
+
+    function exportActiveTreeGLB() {
+      if (!activeTreeGroup) {
+        showToast('Нет активной модели для экспорта');
+        return;
+      }
+      if (typeof THREE === 'undefined' || !THREE.GLTFExporter) {
+        showToast('GLTFExporter не загружен — проверьте подключение к интернету');
+        return;
+      }
+
+      const preset = getCurrentWindPreset();
+      const baseName = getExportBaseName();
+
+      // Clone tree & attach glTF-compliant custom attributes (_WIND_TRUNK, _WIND_LEAF) + userData.stormWind
+      const exportRoot = activeTreeGroup.clone(true);
+      exportRoot.userData = Object.assign({}, exportRoot.userData, { stormWind: preset });
+      exportRoot.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const g = obj.geometry.clone();
+        if (g.attributes.aWindTrunk && !g.attributes._wind_trunk) {
+          g.setAttribute('_WIND_TRUNK', g.attributes.aWindTrunk);
+        }
+        if (g.attributes.aWindLeaf && !g.attributes._wind_leaf) {
+          g.setAttribute('_WIND_LEAF', g.attributes.aWindLeaf);
+        }
+        // Clean standard material for export (strip runtime onBeforeCompile callback so exporter stays clean)
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const cleanMats = mats.map((m) => {
+            const cm = m.clone();
+            cm.onBeforeCompile = function () {};
+            return cm;
+          });
+          obj.material = Array.isArray(obj.material) ? cleanMats : cleanMats[0];
+        }
+        obj.geometry = g;
+      });
+
+      showToast('Подготовка .glb с весами ветра...');
+      const exporter = new THREE.GLTFExporter();
+      exporter.parse(
+        exportRoot,
+        (result) => {
+          if (result instanceof ArrayBuffer) {
+            triggerDownload(new Blob([result], { type: 'model/gltf-binary' }), baseName + '.glb');
+            showToast('Скачан ' + baseName + '.glb (веса + пресет внутри)');
+          } else {
+            const jsonStr = JSON.stringify(result, null, 2);
+            triggerDownload(new Blob([jsonStr], { type: 'application/json' }), baseName + '.gltf');
+            showToast('Скачан ' + baseName + '.gltf');
+          }
+          // Dispose cloned geometries/materials
+          exportRoot.traverse((obj) => {
+            if (obj.isMesh) {
+              if (obj.geometry) obj.geometry.dispose();
+              const ms = Array.isArray(obj.material) ? obj.material : [obj.material];
+              ms.forEach((m) => { if (m && m.dispose) m.dispose(); });
+            }
+          });
+        },
+        { binary: true }
+      );
+    }
+
+    // Export buttons & Modal wiring
+    const configModal = document.getElementById('configModal');
+    const configTextarea = document.getElementById('configTextarea');
+    const btnModalDownloadCurrent = document.getElementById('btnModalDownloadCurrent');
+    let currentExportTab = 'usage';
+
+    function renderExportTab(tab) {
+      currentExportTab = tab;
+      const preset = getCurrentWindPreset();
+      const baseName = getExportBaseName();
+
+      document.querySelectorAll('.export-tab-btn').forEach((b) => {
+        const active = b.dataset.exportTab === tab;
+        b.classList.toggle('bg-sky-500/20', active);
+        b.classList.toggle('border-sky-400', active);
+        b.classList.toggle('text-sky-200', active);
+        b.classList.toggle('bg-slate-800/70', !active);
+        b.classList.toggle('border-slate-700', !active);
+        b.classList.toggle('text-slate-300', !active);
+      });
+
+      if (tab === 'usage') {
+        configTextarea.value = buildUsageSnippet(baseName);
+        btnModalDownloadCurrent.textContent = 'Скачать шейдер .js';
+      } else if (tab === 'runtime') {
+        configTextarea.value = buildRuntimeJsModule(preset);
+        btnModalDownloadCurrent.textContent = 'Скачать storm-wind-runtime.js';
+      } else {
+        configTextarea.value = JSON.stringify(preset, null, 2);
+        btnModalDownloadCurrent.textContent = 'Скачать preset.json';
+      }
+    }
+
+    document.getElementById('btnExportGlb').addEventListener('click', exportActiveTreeGLB);
+    document.getElementById('btnModalDownloadGlb').addEventListener('click', exportActiveTreeGLB);
+    document.getElementById('btnExportRuntimeJs').addEventListener('click', () => {
+      const code = buildRuntimeJsModule(getCurrentWindPreset());
+      triggerDownload(new Blob([code], { type: 'application/javascript' }), 'storm-wind-runtime.js');
+      showToast('Скачан модуль storm-wind-runtime.js с текущим пресетом');
+    });
+
+    document.getElementById('btnShowConfig').addEventListener('click', () => {
+      renderExportTab('usage');
+      configModal.classList.remove('hidden');
+      configModal.classList.add('flex');
+    });
+
+    document.querySelectorAll('.export-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => renderExportTab(btn.dataset.exportTab));
+    });
+
+    btnModalDownloadCurrent.addEventListener('click', () => {
+      const preset = getCurrentWindPreset();
+      if (currentExportTab === 'json') {
+        triggerDownload(new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' }), getExportBaseName() + '-preset.json');
+        showToast('Скачан JSON-пресет ветра');
+      } else {
+        triggerDownload(new Blob([buildRuntimeJsModule(preset)], { type: 'application/javascript' }), 'storm-wind-runtime.js');
+        showToast('Скачан модуль storm-wind-runtime.js');
+      }
+    });
+
+    function closeModal() {
+      configModal.classList.add('hidden');
+      configModal.classList.remove('flex');
+    }
+    document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+    document.getElementById('btnCloseModal2').addEventListener('click', closeModal);
+    document.getElementById('btnCopyConfig').addEventListener('click', () => {
+      configTextarea.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(configTextarea.value);
+        } else {
+          document.execCommand('copy');
+        }
+        showToast('Скопировано в буфер обмена');
+      } catch (err) {
+        document.execCommand('copy');
+        showToast('Скопировано');
+      }
+    });
+
+    // =========================================================================
+    // MAIN LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    let shiftPhase = 0;
+
+    function getBeaufortInfo(ms) {
+      if (ms < 1.5) return { label: 'Штиль', cls: 'bg-slate-700/60 border-slate-500/40 text-slate-300' };
+      if (ms < 8) return { label: 'Бриз', cls: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' };
+      if (ms < 17) return { label: 'Сильный ветер', cls: 'bg-sky-500/20 border-sky-400/40 text-sky-300' };
+      if (ms < 28) return { label: 'Шторм', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-300' };
+      return { label: 'Ураган', cls: 'bg-rose-500/20 border-rose-400/40 text-rose-300' };
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!state.paused) {
+        windUniforms.uTime.value += dt;
+
+        // Smooth decay of manual burst
+        if (state.manualBurst > 0.001) {
+          state.manualBurst = Math.max(0, state.manualBurst - dt * 1.35);
+          windUniforms.uManualBurst.value = state.manualBurst;
+        }
+
+        // Dynamic wind direction shift
+        if (state.autoShift) {
+          shiftPhase += dt * state.shiftSpeed;
+          const deg = state.shiftRange >= 360
+            ? (state.baseDirection + shiftPhase * 55) % 360
+            : state.baseDirection + Math.sin(shiftPhase) * (state.shiftRange * 0.5);
+          updateDirectionUI(deg);
+        }
+
+        const t = windUniforms.uTime.value * state.speed;
+        const simGustRaw = 0.5 + 0.5 * Math.sin(t * state.gustFreq * 1.15) * 0.65 + 0.35 * Math.sin(t * state.gustFreq * 2.3 + 1.1);
+        const gustFactor = Math.pow(Math.max(0, Math.min(1, simGustRaw)), state.gustSharp) + state.manualBurst * 0.5;
+
+        // Drive skeletal mesh if uploaded
+        updateSkeletalWind(t, gustFactor);
+
+        // Update wind streaks
+        updateWindParticles(dt, gustFactor);
+
+        // Pulse 3D ground arrow
+        if (state.showArrow) {
+          const pulseScale = 0.75 + Math.min(0.85, (state.strength * 0.14) + gustFactor * 0.25);
+          arrowPivot.scale.set(pulseScale, 1, 1);
+        }
+
+        // Update HUD telemetry
+        const windMs = Math.max(0, state.strength * 7.2 * (0.65 + gustFactor * 0.55));
+        document.getElementById('hudSpeed').textContent = `${windMs.toFixed(1)} м/с`;
+        const gustPct = Math.min(100, Math.round((gustFactor / (1.0 + state.gustStrength * 0.5)) * 100));
+        document.getElementById('hudGustPct').textContent = `${gustPct}%`;
+        document.getElementById('hudGustBar').style.width = `${gustPct}%`;
+
+        const bf = getBeaufortInfo(windMs);
+        const bfEl = document.getElementById('hudBeaufort');
+        bfEl.textContent = bf.label;
+        bfEl.className = `rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${bf.cls}`;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Init
+    loadBuiltInTree('birch');
+    updateDirectionUI(45);
+    applyPreset('storm');
+    requestAnimationFrame(animate);
+  })();
+  </script>
+</body>
+</html>
